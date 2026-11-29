@@ -3,8 +3,8 @@
 Build and run from the repository root with a C++17 compiler.
 
 ```sh
-make -C solver
-solver/turbofire 2s7sJsQs shared 3
+make -C solver worker
+build/solver-worker 2s7sJsQs shared 3
 make -C solver check
 ```
 
@@ -18,7 +18,7 @@ On every street, each action stores FP32 regret for every board-compatible priva
 
 ## Configuring the betting tree
 
-Pass a `BettingConfig` to the solver constructor. Each street has its own opening bet sizes, raise-to sizes, and cap, shared by both players. For example:
+Pass a `BettingConfig` to the solver constructor. Each street has its own opening bet sizes, raise-to sizes, and cap. Both players use the same opening sizes by default. Set `p2_bet_pot_fractions` to give the second player a separate list. For example:
 
 ```cpp
 BettingConfig betting{};
@@ -48,7 +48,7 @@ The 48 legal river cards form 22 groups on this board. Sharing reduced peak RSS 
 ```sh
 for mode in full shared; do
     for run in 1 2 3; do
-        /usr/bin/time -f '%M KiB' solver/turbofire 2s7sJsQs "$mode" 3
+        /usr/bin/time -f '%M KiB' build/solver-worker 2s7sJsQs "$mode" 3
     done
 done
 ```

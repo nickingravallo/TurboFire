@@ -10,9 +10,14 @@ Solver::Solver(std::array<Card,3> flop, std::vector<float> hero, std::vector<flo
     for (const auto& street : betting) {
         if (street.raise_cap < 0)
             throw std::invalid_argument("Raise cap must be nonnegative");
-        for (double size : street.bet_pot_fractions)
-            if (!std::isfinite(size) || size <= 0)
-                throw std::invalid_argument("Bet fractions must be finite and positive");
+        auto validate_bets = [](const std::vector<double>& sizes) {
+            for (double size : sizes)
+                if (!std::isfinite(size) || size <= 0)
+                    throw std::invalid_argument("Bet fractions must be finite and positive");
+        };
+        validate_bets(street.bet_pot_fractions);
+        if (street.p2_bet_pot_fractions)
+            validate_bets(*street.p2_bet_pot_fractions);
         for (double size : street.raise_to_multipliers)
             if (!std::isfinite(size) || size <= 1)
                 throw std::invalid_argument("Raise-to multipliers must be finite and greater than one");
@@ -28,10 +33,11 @@ Solver::Solver(std::array<Card,3> flop, std::vector<float> hero, std::vector<flo
     for (int turn = -1; turn < 52; ++turn) {
         if (std::find(flop.begin(), flop.end(), turn) != flop.end())
             continue;
-        std::map<Card, std::vector<turbofire::SuitPermutation>> grouped;
+        std::map<Card, std::vector<turbofire::ChanceDeal>> grouped;
         for (const auto& deal : iso.deals(turn < 0 ? std::nullopt : std::optional<Card>(turn))) {
             auto perm = share ? deal.to_representative : identity;
-            grouped[share ? deal.representative : deal.card].push_back(perm);
+            auto representative = share ? deal.representative : deal.card;
+            grouped[representative].push_back({deal.card, representative, perm});
             if (permutations.count(perm))
                 continue;
             auto& mapping = permutations[perm];
@@ -43,8 +49,8 @@ Solver::Solver(std::array<Card,3> flop, std::vector<float> hero, std::vector<flo
                 mapping[i] = a * (103 - a) / 2 + b - a - 1;
             }
         }
-        for (auto& [card, mappings] : grouped)
-            groups[turn].push_back({card, std::move(mappings)});
+        for (auto& [card, deals] : grouped)
+            groups[turn].push_back({card, std::move(deals)});
     }
 }
 
@@ -82,20 +88,18 @@ std::vector<float> Solver::train(GameState state, std::optional<Card> turn, int 
                 player[i] = 0;
     std::vector<float> values;
     for (int i = 0; i < iterations; ++i) {
-        values = solve(state, root, P1, reach, turn);
-        solve(state, root, P2, reach, turn);
+        values = solve(state, root, P1, reach, turn, Traversal::Train);
+        solve(state, root, P2, reach, turn, Traversal::Train);
     }
     return values;
 }
 
 std::vector<float> Solver::solve(GameState state, Node& node, int traverser,
-                                 const Reach& reach, std::optional<Card> turn) {
+                                 const Reach& reach, std::optional<Card> turn, Traversal traversal) {
     if (state.prev_act == FOLD)
         return terminal(state, traverser, reach[1-traverser]);
-    int count = __builtin_popcountll(state.board);
-    if (count < 5 && (count < state.street + 3 ||
-                      ((state.p1stack == 0 || state.p2stack == 0) && state.p1commit == state.p2commit)))
-        return chance(state, node, traverser, reach, turn);
+    if (is_chance(state))
+        return chance(state, node, traverser, reach, turn, traversal);
     auto actions = get_legal_actions(state);
     if (actions.empty())
         return terminal(state, traverser, reach[1-traverser]);
@@ -109,23 +113,30 @@ std::vector<float> Solver::solve(GameState state, Node& node, int traverser,
         ++action_nodes;
         strategy_bytes += (node.regret_sum.size() + node.strategy_sum.size()) * sizeof(float);
     }
-    auto strategy = get_strategy(actions.size(), legal_count, node.regret_sum);
+    const bool training = traversal == Traversal::Train;
+    const bool best_response = !training && traverser == state.active;
+    auto strategy = training ? get_strategy(actions.size(), legal_count, node.regret_sum)
+        : best_response ? std::vector<float>{} : average_strategy(node, hands, state.active, actions.size());
     std::vector<std::vector<float>> child_values;
     std::vector<float> values(1326);
     for (std::size_t a = 0; a < actions.size(); ++a) {
         auto next = reach;
         const auto offset = a * legal_count;
-        for (std::size_t slot = 0; slot < legal_count; ++slot)
-            next[state.active][hands.combos[slot]] *= strategy[offset + slot];
-        auto child = solve(next_state(state, actions[a]), node.children[a], traverser, next, turn);
+        if (!best_response)
+            for (std::size_t slot = 0; slot < legal_count; ++slot)
+                next[state.active][hands.combos[slot]] *= strategy[offset + slot];
+        auto child = solve(next_state(state, actions[a]), node.children[a], traverser, next, turn, traversal);
         for (std::size_t slot = 0; slot < legal_count; ++slot) {
             int combo = hands.combos[slot];
-            values[combo] += child[combo] * (traverser == state.active ? strategy[offset + slot] : 1.0f);
+            if (best_response)
+                values[combo] = a == 0 ? child[combo] : std::max(values[combo], child[combo]);
+            else
+                values[combo] += child[combo] * (traverser == state.active ? strategy[offset + slot] : 1.0f);
         }
-        if (traverser == state.active)
+        if (training && traverser == state.active)
             child_values.push_back(std::move(child));
     }
-    if (traverser == state.active) {
+    if (training && traverser == state.active) {
         for (std::size_t a = 0; a < actions.size(); ++a) {
             const auto offset = a * legal_count;
             for (std::size_t slot = 0; slot < legal_count; ++slot) {
@@ -142,7 +153,7 @@ std::vector<float> Solver::solve(GameState state, Node& node, int traverser,
 }
 
 std::vector<float> Solver::chance(GameState state, Node& node, int traverser,
-                                  const Reach& reach, std::optional<Card> turn) {
+                                  const Reach& reach, std::optional<Card> turn, Traversal traversal) {
     const auto& deals = groups.at(turn ? static_cast<int>(*turn) : -1);
     if (node.children.empty())
         node.children.resize(deals.size());
@@ -156,14 +167,253 @@ std::vector<float> Solver::chance(GameState state, Node& node, int traverser,
         for (auto& player : next_reach)
             for (int i = 0; i < 1326; ++i)
                 player[i] = (masks[i] & next.board) ? 0 : player[i] / denominator;
-        auto child = solve(next, node.children[index], traverser, next_reach, turn ? turn : std::optional<Card>(deal.card));
-        for (const auto& permutation : deal.mappings) {
-            const auto& mapping = permutations.at(permutation);
+        auto child = solve(next, node.children[index], traverser, next_reach, turn ? turn : std::optional<Card>(deal.card), traversal);
+        for (const auto& physical : deal.deals) {
+            const auto& mapping = permutations.at(physical.to_representative);
             for (int i = 0; i < 1326; ++i)
                 sum[i] += child[mapping[i]];
         }
     }
     return {sum.begin(), sum.end()};
+}
+
+double Solver::exploitability(GameState state, double mass) {
+    double total = 0;
+    for (int player : {P1, P2}) {
+        auto values = solve(state, root, player, ranges, std::nullopt, Traversal::BestResponse);
+        for (std::size_t combo = 0; combo < values.size(); ++combo)
+            total += double(ranges[player][combo]) * values[combo];
+    }
+    return std::max(0.0, total / (2 * mass));
+}
+
+std::vector<float> Solver::average_strategy(const Node& node, const BoardHands& hands,
+                                            int player, std::size_t actions) const {
+    const auto count = hands.combos.size();
+    const auto& slots = hands.in_range[player];
+    std::vector<float> strategy(count * actions, 1.0f / actions);
+    for (std::size_t j = 0; j < slots.size(); ++j) {
+        double total = 0;
+        for (std::size_t a = 0; a < actions; ++a)
+            total += node.strategy_sum[a * slots.size() + j];
+        if (total > 0)
+            for (std::size_t a = 0; a < actions; ++a)
+                strategy[a * count + slots[j]] = node.strategy_sum[a * slots.size() + j] / total;
+    }
+    return strategy;
+}
+
+bool Solver::is_chance(const GameState& state) const {
+    int count = __builtin_popcountll(state.board);
+    return state.prev_act != FOLD && count < 5 && (count < state.street + 3 ||
+        ((state.p1stack == 0 || state.p2stack == 0) && state.p1commit == state.p2commit));
+}
+
+void Solver::write_view(std::ostream& out, GameState state, const std::vector<int>& path) {
+    if (!root_layout)
+        throw std::logic_error("Train before viewing the tree");
+    const Node* node = &root;
+    auto reach = ranges;
+    std::optional<Card> turn;
+    turbofire::SuitPermutation suits{0, 1, 2, 3};
+    auto action_name = [](const GameState& state, BettingAction action) {
+        const bool facing = state.p1commit != state.p2commit;
+        if (action.kind == FOLD) return "Fold";
+        if (action.kind == PASS) return facing ? "Call" : "Check";
+        return facing ? "Raise" : "Bet";
+    };
+    for (int choice : path) {
+        if (is_chance(state)) {
+            if (choice < 0 || choice >= 52)
+                throw std::invalid_argument("Invalid deal");
+            auto canonical = turbofire::permute_card(choice, suits);
+            const auto& deals = groups.at(turn ? static_cast<int>(*turn) : -1);
+            bool found = false;
+            for (std::size_t i = 0; i < deals.size() && !found; ++i) {
+                for (const auto& deal : deals[i].deals) {
+                    if (deal.card != canonical)
+                        continue;
+                    const auto& perm = deal.to_representative;
+                    const auto& mapping = permutations.at(perm);
+                    auto next = reach;
+                    state.board |= Hands::card_bit(deals[i].card);
+                    for (int player : {P1, P2})
+                        for (int j = 0; j < 1326; ++j)
+                            next[player][mapping[j]] = masks[mapping[j]] & state.board ? 0 : reach[player][j];
+                    reach = std::move(next);
+                    for (auto& suit : suits)
+                        suit = perm[suit];
+                    if (!turn)
+                        turn = deals[i].card;
+                    node = &node->children.at(i);
+                    found = true;
+                    break;
+                }
+            }
+            if (!found)
+                throw std::invalid_argument("Card is unavailable");
+        } else {
+            auto actions = get_legal_actions(state);
+            if (choice < 0 || static_cast<std::size_t>(choice) >= actions.size())
+                throw std::invalid_argument("Action is unavailable");
+            const auto& hands = hands_on_board(state.board);
+            auto strategy = average_strategy(*node, hands, state.active, actions.size());
+            for (std::size_t j = 0; j < hands.combos.size(); ++j)
+                reach[state.active][hands.combos[j]] *= strategy[choice * hands.combos.size() + j];
+            state = next_state(state, actions[choice]);
+            node = &node->children.at(choice);
+        }
+    }
+
+    const bool deal = is_chance(state);
+    auto actions = deal ? std::vector<BettingAction>{} : get_legal_actions(state);
+    const char* kind = deal ? "deal" : !actions.empty() ? "action"
+        : state.prev_act == FOLD ? "fold" : "showdown";
+    out << "{\"kind\":\"" << kind << "\",\"pot\":" << state.pot;
+    if (state.prev_act == FOLD)
+        out << ",\"winner\":" << state.active;
+    if (deal) {
+        out << ",\"cards\":[";
+        bool comma = false;
+        for (const auto& group : groups.at(turn ? static_cast<int>(*turn) : -1)) {
+            for (const auto& entry : group.deals) {
+                auto physical = std::find(suits.begin(), suits.end(), entry.card / 13) - suits.begin();
+                if (comma) out << ',';
+                out << physical * 13 + entry.card % 13;
+                comma = true;
+            }
+        }
+        out << ']';
+    }
+
+    const auto& hands = hands_on_board(state.board);
+    std::array<std::array<double, 169>, 2> weights{};
+    std::vector<std::array<double, 169>> breakdown(actions.size());
+    std::vector<double> totals(actions.size());
+    auto strategy = actions.empty() ? std::vector<float>{}
+        : average_strategy(*node, hands, state.active, actions.size());
+    for (std::size_t j = 0; j < hands.combos.size(); ++j) {
+        int combo = hands.combos[j];
+        auto [first, second] = cards[combo];
+        int high = 12 - std::max(first % 13, second % 13);
+        int low = 12 - std::min(first % 13, second % 13);
+        bool suited = first / 13 == second / 13;
+        int index = suited ? 13 * high + low : 13 * low + high;
+        double capacity = high == low ? 6 : suited ? 4 : 12;
+        for (int player : {P1, P2})
+            weights[player][index] += reach[player][combo] / capacity;
+        for (std::size_t a = 0; a < actions.size(); ++a) {
+            double mass = double(reach[state.active][combo]) * strategy[a * hands.combos.size() + j];
+            totals[a] += mass;
+            breakdown[a][index] += mass / capacity;
+        }
+    }
+
+    if (!actions.empty()) {
+        double total = 0;
+        for (auto mass : totals) total += mass;
+        out << ",\"player\":" << state.active << ",\"actions\":[";
+        for (std::size_t i = 0; i < actions.size(); ++i) {
+            if (i) out << ',';
+            out << "{\"label\":\"" << action_name(state, actions[i]) << "\",\"chips\":"
+                << actions[i].chips << ",\"frequency\":";
+            if (total > 0) out << totals[i] / total;
+            else out << "null";
+            out << '}';
+        }
+        out << ']';
+    }
+    out << ",\"ranges\":[";
+    for (int player : {P1, P2}) {
+        if (player) out << ',';
+        out << '[';
+        for (std::size_t i = 0; i < 169; ++i) {
+            if (i) out << ',';
+            const auto weight = weights[player][i];
+            out << '[' << weight;
+            if (player == state.active && weight > 0)
+                for (const auto& action : breakdown)
+                    out << ',' << action[i] / weight;
+            out << ']';
+        }
+        out << ']';
+    }
+    out << "]}";
+}
+
+void Solver::write_tree(std::ostream& out, GameState state, std::optional<Card> turn) {
+    if (root_layout != betting_root_key(state, turn) || root.children.empty())
+        throw std::logic_error("Train the tree before exporting it");
+    write_node(out, state, root, turn);
+}
+
+void Solver::write_node(std::ostream& out, GameState state, const Node& node,
+                        std::optional<Card> turn) {
+    if (is_chance(state)) {
+        const auto& groups_here = groups.at(turn ? static_cast<int>(*turn) : -1);
+        out << "{\"kind\":\"deal\",\"pot\":" << state.pot << ",\"deals\":[";
+        for (std::size_t i = 0; i < groups_here.size(); ++i) {
+            if (i)
+                out << ',';
+            const auto& group = groups_here[i];
+            out << "{\"cards\":[";
+            for (std::size_t j = 0; j < group.deals.size(); ++j) {
+                if (j)
+                    out << ',';
+                const auto& deal = group.deals[j];
+                out << '[' << int(deal.card) << ",\"";
+                for (auto suit : deal.to_representative)
+                    out << int(suit);
+                out << "\"]";
+            }
+            out << "],\"node\":";
+            auto next = state;
+            next.board |= Hands::card_bit(group.card);
+            write_node(out, next, node.children.at(i), turn ? turn : std::optional<Card>(group.card));
+            out << '}';
+        }
+        out << "]}";
+        return;
+    }
+
+    auto actions = get_legal_actions(state);
+    if (actions.empty()) {
+        out << "{\"kind\":\"" << (state.prev_act == FOLD ? "fold" : "showdown")
+            << "\",\"pot\":" << state.pot;
+        if (state.prev_act == FOLD)
+            out << ",\"winner\":" << state.active;
+        out << '}';
+        return;
+    }
+
+    const auto combos = hands_on_board(state.board).in_range[state.active].size();
+    std::vector<double> totals(actions.size());
+    double total = 0;
+    for (std::size_t i = 0; i < actions.size(); ++i) {
+        for (std::size_t j = 0; j < combos; ++j)
+            totals[i] += node.strategy_sum[i * combos + j];
+        total += totals[i];
+    }
+    const bool facing_bet = state.p1commit != state.p2commit;
+    out << "{\"kind\":\"action\",\"pot\":" << state.pot << ",\"player\":" << state.active
+        << ",\"actions\":[";
+    for (std::size_t i = 0; i < actions.size(); ++i) {
+        if (i)
+            out << ',';
+        const auto action = actions[i];
+        const char* label = action.kind == FOLD ? "Fold"
+            : action.kind == PASS ? (facing_bet ? "Call" : "Check")
+            : facing_bet ? "Raise" : "Bet";
+        out << "{\"label\":\"" << label << "\",\"chips\":" << action.chips << ",\"frequency\":";
+        if (total > 0)
+            out << totals[i] / total;
+        else
+            out << "null";
+        out << ",\"node\":";
+        write_node(out, next_state(state, action), node.children.at(i), turn);
+        out << '}';
+    }
+    out << "]}";
 }
 
 std::vector<float> Solver::terminal(GameState state, int traverser, const std::vector<float>& opponent) {
@@ -285,7 +535,9 @@ std::vector<BettingAction> Solver::get_legal_actions(const GameState& state) con
 		return actions;
 
 	const int maximum = to_call + std::min(active_stack - to_call, inactive_stack);
-	const auto& sizes = to_call ? rules.raise_to_multipliers : rules.bet_pot_fractions;
+	const auto& opening = state.active == P2 && rules.p2_bet_pot_fractions
+	                      ? *rules.p2_bet_pot_fractions : rules.bet_pot_fractions;
+	const auto& sizes = to_call ? rules.raise_to_multipliers : opening;
 	for (double size : sizes) {
 		double chips = size * state.pot;
 		if (to_call) {

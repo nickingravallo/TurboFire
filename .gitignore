@@ -1,12 +1,13 @@
 *.o
 *.so
-turbofire
 ranges/
 !/ranges/
 data/
 output/
 omp/
-build/
+/build/
+/turbofire
+/solver/turbofire
 dist/
 __pycache__/
 *.py[cod]
@@ -18,3 +19,5 @@ venv/
 .vscode/
 .DS_Store
 !/solver/omp/
+
+node_modules/

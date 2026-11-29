@@ -50,6 +50,7 @@ struct StreetBetting {
     std::vector<double> bet_pot_fractions{0.5};
     std::vector<double> raise_to_multipliers{2.5};
     int raise_cap = 2; // Includes the opening bet.
+    std::optional<std::vector<double>> p2_bet_pot_fractions;
 };
 
 using BettingConfig = std::array<StreetBetting, 3>;
@@ -76,6 +77,9 @@ public:
            std::vector<float> villain, bool share, BettingConfig betting = {});
     std::vector<BettingAction> get_legal_actions(const GameState& state) const;
     std::vector<float> train(GameState state, std::optional<turbofire::Card> turn, int iterations);
+    double exploitability(GameState state, double mass);
+    void write_view(std::ostream& out, GameState state, const std::vector<int>& path);
+    void write_tree(std::ostream& out, GameState state, std::optional<turbofire::Card> turn);
     std::size_t action_nodes = 0;
     std::size_t strategy_bytes = 0;
 
@@ -83,7 +87,7 @@ private:
     using Reach = std::array<std::vector<float>, 2>;
     struct DealGroup {
         turbofire::Card card;
-        std::vector<turbofire::SuitPermutation> mappings;
+        std::vector<turbofire::ChanceDeal> deals;
     };
     struct BoardHands {
         std::vector<int> combos;
@@ -92,6 +96,7 @@ private:
     };
     std::map<std::uint64_t, BoardHands> board_hands;
     const BoardHands& hands_on_board(std::uint64_t board);
+    enum class Traversal { Train, BestResponse };
     BettingConfig betting;
     Reach ranges;
     Node root;
@@ -103,10 +108,15 @@ private:
     std::map<std::uint64_t, std::vector<std::pair<int,int>>> rankings;
 
     std::vector<float> solve(GameState state, Node& node, int traverser,
-                             const Reach& reach, std::optional<turbofire::Card> turn);
+                             const Reach& reach, std::optional<turbofire::Card> turn, Traversal traversal);
     std::vector<float> chance(GameState state, Node& node, int traverser,
-                              const Reach& reach, std::optional<turbofire::Card> turn);
+                              const Reach& reach, std::optional<turbofire::Card> turn, Traversal traversal);
     std::vector<float> terminal(GameState state, int traverser, const std::vector<float>& opponent);
+    std::vector<float> average_strategy(const Node& node, const BoardHands& hands,
+                                        int player, std::size_t actions) const;
+    bool is_chance(const GameState& state) const;
+    void write_node(std::ostream& out, GameState state, const Node& node,
+                    std::optional<turbofire::Card> turn);
     static GameState next_state(GameState prev, BettingAction action);
     static std::vector<float> get_strategy(std::size_t legal_actions, std::size_t num_combos, const std::vector<float>& regret);
 };
