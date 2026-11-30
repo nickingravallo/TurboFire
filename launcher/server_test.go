@@ -44,6 +44,7 @@ const solveWithRunout = `{"board":"2s7sJsAsKh","target":0,"iterations":2,"setup"
     "bets":{"hero":[0.5],"villain":[0.75]},"raise":2.5}}`
 
 func TestEnteredRunoutKeepsAllFutureDeals(t *testing.T) {
+	t.Setenv("TURBOFIRE_THREADS", "4")
 	s := testServer(t)
 	stream := call(t, s.train, solveWithRunout)
 	lines := strings.Split(strings.TrimSpace(stream.Body.String()), "\n")
@@ -53,6 +54,18 @@ func TestEnteredRunoutKeepsAllFutureDeals(t *testing.T) {
 		Exploitability float64
 		CPUPercent     *float64
 		RamBytes       *uint64
+		Activity       *struct {
+			Phase string
+			Pool  *struct {
+				State     string
+				Jobs      int
+				Completed int
+				Workers   []struct {
+					Job       int
+					Completed int
+				}
+			}
+		}
 	}
 	var progress []updateMessage
 	for _, line := range lines[1:] {
@@ -68,6 +81,24 @@ func TestEnteredRunoutKeepsAllFutureDeals(t *testing.T) {
 		progress[0].Exploitability <= 0 || progress[0].CPUPercent == nil ||
 		progress[1].Status != "limit" {
 		t.Fatalf("Unexpected progress: %s", stream.Body.String())
+	}
+	activity := progress[1].Activity
+	if progress[0].Activity != nil || activity == nil || activity.Phase != "finished" || activity.Pool == nil {
+		t.Fatalf("Unexpected worker samples: %s", stream.Body.String())
+	}
+	pool := activity.Pool
+	if pool.State != "idle" || len(pool.Workers) != 4 || pool.Jobs == 0 || pool.Completed != pool.Jobs {
+		t.Fatalf("Unexpected final pool state: %+v", pool)
+	}
+	completed := 0
+	for _, worker := range pool.Workers {
+		if worker.Job != 0 {
+			t.Fatal("Worker still has an active job after the solve")
+		}
+		completed += worker.Completed
+	}
+	if completed != pool.Completed {
+		t.Fatal("Worker totals do not match completed pool jobs")
 	}
 
 	view := func(path string) struct {

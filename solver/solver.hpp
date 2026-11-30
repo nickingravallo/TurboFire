@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cmath>
 #include <algorithm>
+#include <atomic>
 #include <memory>
 
 #define FLOP  0
@@ -72,6 +73,8 @@ struct Node {
     std::vector<float> regret_sum, strategy_sum;
 };
 
+class SolvePool;
+
 class Solver {
 public:
     Solver(std::array<turbofire::Card, 3> flop, std::vector<float> hero,
@@ -82,6 +85,7 @@ public:
     double exploitability(GameState state, double mass);
     void write_view(std::ostream& out, GameState state, const std::vector<int>& path);
     void write_tree(std::ostream& out, GameState state, std::optional<turbofire::Card> turn);
+    void write_activity(std::ostream& out, bool finished) const;
     std::size_t action_nodes = 0;
     std::size_t strategy_bytes = 0;
 
@@ -100,6 +104,7 @@ private:
     const BoardHands& hands_on_board(std::uint64_t board);
     enum class Traversal { Train, BestResponse };
     enum class Pass { Serial, Prepare, Subtree, Merge };
+    enum class Phase { Starting, Building, TrainP1, TrainP2, BestResponseP1, BestResponseP2 };
     struct Parallel;
     BettingConfig betting;
     Reach ranges;
@@ -113,6 +118,8 @@ private:
     unsigned worker_limit;
     bool tree_warm = false;
     std::unique_ptr<Parallel> parallel;
+    std::atomic<Phase> phase{Phase::Starting};
+    std::shared_ptr<const SolvePool> observed_pool;
 
     void plan_jobs(GameState state, Node& node, std::optional<turbofire::Card> turn);
     std::vector<float> run_pass(GameState state, int traverser, const Reach& reach,

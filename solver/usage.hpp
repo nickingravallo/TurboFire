@@ -1,5 +1,6 @@
 #pragma once
 
+#include "solver.hpp"
 #include <chrono>
 #include <condition_variable>
 #include <ctime>
@@ -17,7 +18,7 @@
 
 class SolveUsage {
 public:
-    SolveUsage() : sampler([this] { sample_periodically(); }) {}
+    explicit SolveUsage(const Solver& solver) : solver(solver), sampler([this] { sample_periodically(); }) {}
 
     ~SolveUsage() {
         {
@@ -34,6 +35,8 @@ public:
         std::cout << "{\"status\":\"" << status << "\",\"iteration\":" << iteration
                   << ",\"exploitability\":" << exploitability;
         write_usage();
+        if (final)
+            write_activity(true);
         std::cout << '}' << std::endl;
         if (final)
             wake.notify_one();
@@ -41,6 +44,7 @@ public:
 
 private:
     using Clock = std::chrono::steady_clock;
+    const Solver& solver;
     const Clock::time_point started = Clock::now();
     const std::clock_t cpu_started = std::clock();
     std::mutex mutex;
@@ -80,11 +84,17 @@ private:
             std::cout << "null";
     }
 
+    void write_activity(bool final) const {
+        std::cout << ",\"activity\":";
+        solver.write_activity(std::cout, final);
+    }
+
     void sample_periodically() {
         std::unique_lock<std::mutex> lock(mutex);
         while (!wake.wait_for(lock, std::chrono::seconds(1), [this] { return finished; })) {
             std::cout << "{\"status\":\"training\"";
             write_usage();
+            write_activity(false);
             std::cout << '}' << std::endl;
         }
     }

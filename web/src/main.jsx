@@ -86,6 +86,66 @@ function Actions({ bets, raise, onBetChange, onRaiseChange }) {
   );
 }
 
+const solvePhases = {
+  starting: 'Starting solver',
+  building: 'Building tree',
+  trainP1: 'Training hero',
+  trainP2: 'Training villain',
+  responseP1: 'Checking hero exploitability',
+  responseP2: 'Checking villain exploitability',
+  finished: 'Solve finished',
+};
+
+function SolverUsage({ usage }) {
+  const [expanded, setExpanded] = useState(false);
+  const activity = usage?.activity;
+  const pool = activity?.pool;
+  const active = pool?.workers.filter((worker) => worker.job > 0).length;
+  const finished = activity?.phase === 'finished';
+  const poolStarting = activity?.workerLimit > 1 && ['starting', 'building'].includes(activity.phase);
+  const workers = pool?.workers ?? [{ job: 0 }];
+
+  return (
+    <details className="solver-usage" onToggle={(event) => setExpanded(event.currentTarget.open)}>
+      <summary>
+        <span title="Solver CPU usage averaged over the solve. 100% is one core.">
+          CPU {usage?.cpuPercent == null ? '–' : `${usage.cpuPercent.toFixed(0)}%`}
+        </span>
+        <span>RAM {usage?.ramBytes == null ? '–' : `${(usage.ramBytes / 1048576).toFixed(0)} MiB`}</span>
+        <span className="usage-chevron" aria-hidden="true" />
+      </summary>
+      {expanded && (activity ? (
+        <div className="usage-details">
+          <div className="usage-phase">
+            <strong>{solvePhases[activity.phase] ?? activity.phase}</strong>
+            <span>{pool
+              ? `Pool ${pool.state} · ${active}/${workers.length} working`
+              : poolStarting ? `Pool starting · up to ${activity.workerLimit} workers` : 'Serial worker'}</span>
+          </div>
+          {pool && <p className="usage-count">{pool.completed}/{pool.jobs} subtree jobs completed</p>}
+          <table aria-label="Solver threads">
+            <thead>
+              <tr><th scope="col">Thread</th><th scope="col">Status</th>{pool && <th scope="col">Jobs done</th>}</tr>
+            </thead>
+            <tbody>
+              {workers.map((worker, i) => {
+                const thread = i === 0 ? 'Main worker' : `Pool worker ${i}`;
+                const status = worker.job > 0 ? `Subtree ${worker.job}`
+                  : finished || i > 0 ? 'Idle' : pool ? 'Coordinating' : 'Running';
+                return (
+                  <tr key={thread}>
+                    <th scope="row">{thread}</th><td>{status}</td>{pool && <td>{worker.completed}</td>}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : <p>Waiting for the first worker sample…</p>)}
+    </details>
+  );
+}
+
 function App() {
   const [tab, setTab] = useState('Solver');
   const [menu, setMenu] = useState(false);
@@ -167,7 +227,13 @@ function App() {
               continue;
             }
             if (Object.hasOwn(update, 'ramBytes')) {
-              if (submitted === revision.current) setUsage(update);
+              if (submitted === revision.current) {
+                setUsage((previous) => ({
+                  ramBytes: update.ramBytes,
+                  cpuPercent: update.cpuPercent,
+                  activity: update.activity ?? previous?.activity,
+                }));
+              }
               if (!Object.hasOwn(update, 'iteration')) continue;
             }
             if (submitted === revision.current) {
@@ -264,9 +330,7 @@ function App() {
                 {status === 'stopped' && ' · Stopped'}
                 {status === 'limit' && ' · Iteration limit reached'}
               </p>
-              <p className="solver-usage" aria-label="Solver resource usage">
-                RAM {usage?.ramBytes == null ? '–' : `${(usage.ramBytes / 1048576).toFixed(0)} MiB`}
-              </p>
+              <SolverUsage usage={usage} />
               {busy && (
                 <button type="button" disabled={!session || stopping || (status && status !== 'training')} onClick={stop}>
                   {stopping ? 'Stopping…' : 'Stop and view tree'}

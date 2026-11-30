@@ -20,7 +20,7 @@ struct Solver::Parallel {
     std::unordered_map<const Node*, std::size_t> offsets;
     std::vector<Job> jobs;
     std::vector<std::size_t> order;
-    std::unique_ptr<SolvePool> pool;
+    std::shared_ptr<SolvePool> pool;
 };
 
 Solver::Solver(std::array<Card,3> flop, std::vector<float> hero, std::vector<float> villain, bool share,
@@ -98,6 +98,7 @@ std::vector<float> Solver::train(GameState state, std::optional<Card> turn, int 
     // Reuse regrets only for the same starting tree.
     const auto layout = betting_root_key(state, turn);
     if (root_layout != layout) {
+        std::atomic_store(&observed_pool, std::shared_ptr<const SolvePool>{});
         parallel.reset();
         tree_warm = false;
         root = Node{};
@@ -149,10 +150,15 @@ void Solver::plan_jobs(GameState state, Node& node, std::optional<Card> turn) {
 std::vector<float> Solver::run_pass(GameState state, int traverser, const Reach& reach,
                                     std::optional<Card> turn, Traversal traversal) {
     if (!tree_warm) {
+        phase.store(Phase::Building, std::memory_order_relaxed);
         auto values = solve(state, root, traverser, reach, turn, traversal);
         tree_warm = true; // This pass visits every branch and fills both board caches.
         return values;
     }
+    const bool training = traversal == Traversal::Train;
+    phase.store(training ? (traverser == P1 ? Phase::TrainP1 : Phase::TrainP2)
+                         : (traverser == P1 ? Phase::BestResponseP1 : Phase::BestResponseP2),
+                std::memory_order_relaxed);
     if (worker_limit == 1)
         return solve(state, root, traverser, reach, turn, traversal);
     if (!parallel) {
@@ -167,7 +173,8 @@ std::vector<float> Solver::run_pass(GameState state, int traverser, const Reach&
                 std::stable_sort(order.begin(), order.end(), [this](auto left, auto right) {
                     return parallel->jobs[left].visits > parallel->jobs[right].visits;
                 });
-                parallel->pool = std::make_unique<SolvePool>(static_cast<unsigned>(workers));
+                parallel->pool = std::make_shared<SolvePool>(static_cast<unsigned>(workers));
+                std::atomic_store(&observed_pool, std::shared_ptr<const SolvePool>(parallel->pool));
             }
         } catch (...) {
             parallel.reset();
@@ -184,6 +191,25 @@ std::vector<float> Solver::run_pass(GameState state, int traverser, const Reach&
         job.values = solve(job.state, *job.node, traverser, job.reach, job.turn, traversal, Pass::Subtree);
     });
     return solve(state, root, traverser, reach, turn, traversal, Pass::Merge);
+}
+
+void Solver::write_activity(std::ostream& out, bool finished) const {
+    const char* label = "starting";
+    switch (phase.load(std::memory_order_relaxed)) {
+        case Phase::Starting: break;
+        case Phase::Building: label = "building"; break;
+        case Phase::TrainP1: label = "trainP1"; break;
+        case Phase::TrainP2: label = "trainP2"; break;
+        case Phase::BestResponseP1: label = "responseP1"; break;
+        case Phase::BestResponseP2: label = "responseP2"; break;
+    }
+    out << "{\"phase\":\"" << (finished ? "finished" : label) << "\",\"workerLimit\":" << worker_limit
+        << ",\"pool\":";
+    if (auto pool = std::atomic_load(&observed_pool))
+        pool->write_activity(out);
+    else
+        out << "null";
+    out << '}';
 }
 
 std::vector<float> Solver::solve(GameState state, Node& node, int traverser,

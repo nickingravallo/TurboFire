@@ -113,7 +113,7 @@ int main(int argc, char** argv) {
             double target = std::stod(argv[10]);
             const std::filesystem::path stop = argv[11];
             {
-                SolveUsage usage;
+                SolveUsage usage(solver);
                 for (int i = 1; i <= iterations; ++i) {
                     solver.train(state, std::nullopt, 1);
                     const double exploit = 100.0 * solver.exploitability(state, mass) / state.pot;
