@@ -10,6 +10,8 @@ make -C solver check
 
 Enter three, four, or five consecutive cards in deal order, with ranks `23456789TJQKA` and suits `shdc`. Training begins at the street specified by the board, with a pot of 40 and stacks of 80. The defaults are `2s7sJsQs shared 1`. Each iteration traverses once per player. The reported hero EV is the first player's root counterfactual value for the last iteration, weighted and normalized over compatible pairs of private hands.
 
+The first pass builds the tree and board caches serially. Later training and exploitability passes share jobs at the first undealt street on each betting line and combine results in the original tree order. The solver detects available cores by default. Set `TURBOFIRE_THREADS=1` for a serial run or set it to another positive integer to cap the number of compute threads.
+
 The first player is the BB, who three-bet preflop and acts first postflop. The second is the SB/button, who opened and called the three-bet. The executable reads `ranges/hu_bb_vs_sb/bb_3bet.csv` and `sb_call_3bet.csv` at startup from the repository range directory recorded by the Makefile. Edits take effect on the next run. These starter ranges each cover 20% of the 1,326 possible combinations before board blockers. For this example, the SB four-bets QQ+, AKs, AKo, A5s and A4s, so those classes have zero call weight.
 
 Core callers can use `Hands::load_range(path, dead_cards)` for any range file. Use the CSV header `hand,weight` and one exact class per row, such as `JJ,1`, `KQs,0.5` or `AJo,0.25`. Write the higher rank first. Omitted classes have zero weight. Each legal physical combination inherits its class weight, and blocked combinations receive zero.

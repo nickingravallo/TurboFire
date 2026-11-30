@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cmath>
 #include <algorithm>
+#include <memory>
 
 #define FLOP  0
 #define TURN  1
@@ -74,7 +75,8 @@ struct Node {
 class Solver {
 public:
     Solver(std::array<turbofire::Card, 3> flop, std::vector<float> hero,
-           std::vector<float> villain, bool share, BettingConfig betting = {});
+           std::vector<float> villain, bool share, BettingConfig betting = {}, unsigned workers = 0);
+    ~Solver();
     std::vector<BettingAction> get_legal_actions(const GameState& state) const;
     std::vector<float> train(GameState state, std::optional<turbofire::Card> turn, int iterations);
     double exploitability(GameState state, double mass);
@@ -97,6 +99,8 @@ private:
     std::map<std::uint64_t, BoardHands> board_hands;
     const BoardHands& hands_on_board(std::uint64_t board);
     enum class Traversal { Train, BestResponse };
+    enum class Pass { Serial, Prepare, Subtree, Merge };
+    struct Parallel;
     BettingConfig betting;
     Reach ranges;
     Node root;
@@ -106,12 +110,22 @@ private:
     std::array<std::uint64_t,1326> masks;
     std::array<std::array<int,2>,1326> cards;
     std::map<std::uint64_t, std::vector<std::pair<int,int>>> rankings;
+    unsigned worker_limit;
+    bool tree_warm = false;
+    std::unique_ptr<Parallel> parallel;
 
+    void plan_jobs(GameState state, Node& node, std::optional<turbofire::Card> turn);
+    std::vector<float> run_pass(GameState state, int traverser, const Reach& reach,
+                                 std::optional<turbofire::Card> turn, Traversal traversal);
     std::vector<float> solve(GameState state, Node& node, int traverser,
-                             const Reach& reach, std::optional<turbofire::Card> turn, Traversal traversal);
+                             const Reach& reach, std::optional<turbofire::Card> turn,
+                             Traversal traversal, Pass pass = Pass::Serial);
     std::vector<float> chance(GameState state, Node& node, int traverser,
-                              const Reach& reach, std::optional<turbofire::Card> turn, Traversal traversal);
-    std::vector<float> terminal(GameState state, int traverser, const std::vector<float>& opponent);
+                              const Reach& reach, std::optional<turbofire::Card> turn,
+                              Traversal traversal, Pass pass);
+    void deal_reach(Reach& next, const Reach& reach, std::uint64_t board, double denominator) const;
+    std::vector<float> terminal(GameState state, int traverser, const std::vector<float>& opponent, bool warm);
+    const std::vector<std::pair<int,int>>& showdown_order(std::uint64_t board);
     std::vector<float> average_strategy(const Node& node, const BoardHands& hands,
                                         int player, std::size_t actions) const;
     bool is_chance(const GameState& state) const;

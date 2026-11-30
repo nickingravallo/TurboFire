@@ -1,6 +1,7 @@
 #include "hands.hpp"
 #include "solver.hpp"
 #include <numeric>
+#include <sstream>
 #include <stdexcept>
 
 // Facing an all-in on the river leaves exactly two actions at a single node.
@@ -101,6 +102,35 @@ static void check_betting_config() {
         throw std::runtime_error("Changed effective stack must rebuild the betting tree");
 }
 
+static void check_parallel_traversal(const std::array<turbofire::Card, 3>& flop, GameState state,
+                                     const std::vector<float>& hero, const std::vector<float>& villain) {
+    BettingConfig config{};
+    config[FLOP].raise_cap = 1;
+    config[TURN].raise_cap = config[RIVER].raise_cap = 0;
+    state.p1stack = state.p2stack = 80;
+    Solver serial(flop, hero, villain, true, config, 1);
+    Solver parallel(flop, hero, villain, true, config, 4);
+
+    auto compare = [&](int iterations) {
+        const auto expected = serial.train(state, std::nullopt, iterations);
+        const auto actual = parallel.train(state, std::nullopt, iterations);
+        if (actual != expected || parallel.action_nodes != serial.action_nodes ||
+            parallel.strategy_bytes != serial.strategy_bytes)
+            throw std::runtime_error("Parallel training differs from serial training");
+        if (parallel.exploitability(state, 1) != serial.exploitability(state, 1))
+            throw std::runtime_error("Parallel best response differs from serial best response");
+        std::ostringstream serial_view, parallel_view;
+        serial.write_view(serial_view, state, {0, 0, 12});
+        parallel.write_view(parallel_view, state, {0, 0, 12});
+        if (serial_view.str() != parallel_view.str())
+            throw std::runtime_error("Parallel training produced a different strategy view");
+    };
+    compare(1);
+    compare(2);
+    state.pot = 60;
+    compare(2); // A tree rebuild must also rebuild the saved job frontier.
+}
+
 int main() {
     check_betting_config();
     check_scenario_ranges();
@@ -129,6 +159,7 @@ int main() {
     };
 
     compare(std::nullopt, 1);
+    check_parallel_traversal(flop, state, hero, villain);
     state.p1stack = state.p2stack = 80;
     state.street = TURN;
     state.board |= Hands::card_bit(10);

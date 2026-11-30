@@ -1,12 +1,32 @@
 #include "solver.hpp"
 #include "hands.hpp"
 #include "evaluator.hpp"
+#include "parallel.hpp"
+#include <numeric>
 #include <stdexcept>
+#include <utility>
 
 using turbofire::Card;
 
-Solver::Solver(std::array<Card,3> flop, std::vector<float> hero, std::vector<float> villain, bool share, BettingConfig config)
-    : betting(std::move(config)), ranges{std::move(hero), std::move(villain)} {
+struct Solver::Parallel {
+    struct Job {
+        GameState state;
+        Node* node;
+        Card turn;
+        std::size_t visits;
+        Reach reach{};
+        std::vector<float> values{};
+    };
+    std::unordered_map<const Node*, std::size_t> offsets;
+    std::vector<Job> jobs;
+    std::vector<std::size_t> order;
+    std::unique_ptr<SolvePool> pool;
+};
+
+Solver::Solver(std::array<Card,3> flop, std::vector<float> hero, std::vector<float> villain, bool share,
+               BettingConfig config, unsigned workers)
+    : betting(std::move(config)), ranges{std::move(hero), std::move(villain)},
+      worker_limit(workers ? workers : available_solver_cores()) {
     for (const auto& street : betting) {
         if (street.raise_cap < 0)
             throw std::invalid_argument("Raise cap must be nonnegative");
@@ -54,6 +74,8 @@ Solver::Solver(std::array<Card,3> flop, std::vector<float> hero, std::vector<flo
     }
 }
 
+Solver::~Solver() = default;
+
 const Solver::BoardHands& Solver::hands_on_board(std::uint64_t board) {
     auto [entry, inserted] = board_hands.try_emplace(board);
     auto& hands = entry->second;
@@ -76,6 +98,8 @@ std::vector<float> Solver::train(GameState state, std::optional<Card> turn, int 
     // Reuse regrets only for the same starting tree.
     const auto layout = betting_root_key(state, turn);
     if (root_layout != layout) {
+        parallel.reset();
+        tree_warm = false;
         root = Node{};
         action_nodes = 0;
         strategy_bytes = 0;
@@ -88,25 +112,95 @@ std::vector<float> Solver::train(GameState state, std::optional<Card> turn, int 
                 player[i] = 0;
     std::vector<float> values;
     for (int i = 0; i < iterations; ++i) {
-        values = solve(state, root, P1, reach, turn, Traversal::Train);
-        solve(state, root, P2, reach, turn, Traversal::Train);
+        values = run_pass(state, P1, reach, turn, Traversal::Train);
+        run_pass(state, P2, reach, turn, Traversal::Train);
     }
     return values;
 }
 
+static std::size_t subtree_visits(const Node& node) {
+    std::size_t visits = 1;
+    for (const auto& child : node.children)
+        visits += subtree_visits(child);
+    return visits;
+}
+
+void Solver::plan_jobs(GameState state, Node& node, std::optional<Card> turn) {
+    if (node.children.empty())
+        return;
+    if (!is_chance(state)) {
+        const auto actions = get_legal_actions(state);
+        for (std::size_t i = 0; i < actions.size(); ++i)
+            plan_jobs(next_state(state, actions[i]), node.children[i], turn);
+        return;
+    }
+
+    // Stop at the first deal on each betting line. Every child owns its full subtree.
+    const auto& deals = groups.at(turn ? static_cast<int>(*turn) : -1);
+    parallel->offsets.emplace(&node, parallel->jobs.size());
+    for (std::size_t i = 0; i < deals.size(); ++i) {
+        auto next = state;
+        next.board |= Hands::card_bit(deals[i].card);
+        auto& child = node.children[i];
+        parallel->jobs.push_back({next, &child, turn.value_or(deals[i].card), subtree_visits(child)});
+    }
+}
+
+std::vector<float> Solver::run_pass(GameState state, int traverser, const Reach& reach,
+                                    std::optional<Card> turn, Traversal traversal) {
+    if (!tree_warm) {
+        auto values = solve(state, root, traverser, reach, turn, traversal);
+        tree_warm = true; // This pass visits every branch and fills both board caches.
+        return values;
+    }
+    if (worker_limit == 1)
+        return solve(state, root, traverser, reach, turn, traversal);
+    if (!parallel) {
+        parallel = std::make_unique<Parallel>();
+        try {
+            plan_jobs(state, root, turn);
+            const auto workers = std::min<std::size_t>(worker_limit, parallel->jobs.size());
+            if (workers > 1) {
+                auto& order = parallel->order;
+                order.resize(parallel->jobs.size());
+                std::iota(order.begin(), order.end(), std::size_t{0});
+                std::stable_sort(order.begin(), order.end(), [this](auto left, auto right) {
+                    return parallel->jobs[left].visits > parallel->jobs[right].visits;
+                });
+                parallel->pool = std::make_unique<SolvePool>(static_cast<unsigned>(workers));
+            }
+        } catch (...) {
+            parallel.reset();
+            throw;
+        }
+    }
+    if (!parallel->pool)
+        return solve(state, root, traverser, reach, turn, traversal);
+
+    // Prepare reaches without updating ancestors. Merge after all jobs finish, in tree order.
+    solve(state, root, traverser, reach, turn, traversal, Pass::Prepare);
+    parallel->pool->run(parallel->order.size(), [this, traverser, traversal](std::size_t index) {
+        auto& job = parallel->jobs[parallel->order[index]];
+        job.values = solve(job.state, *job.node, traverser, job.reach, job.turn, traversal, Pass::Subtree);
+    });
+    return solve(state, root, traverser, reach, turn, traversal, Pass::Merge);
+}
+
 std::vector<float> Solver::solve(GameState state, Node& node, int traverser,
-                                 const Reach& reach, std::optional<Card> turn, Traversal traversal) {
+                                 const Reach& reach, std::optional<Card> turn, Traversal traversal, Pass pass) {
+    const bool prepare = pass == Pass::Prepare;
+    const bool warm = pass != Pass::Serial;
     if (state.prev_act == FOLD)
-        return terminal(state, traverser, reach[1-traverser]);
+        return prepare ? std::vector<float>{} : terminal(state, traverser, reach[1-traverser], warm);
     if (is_chance(state))
-        return chance(state, node, traverser, reach, turn, traversal);
+        return chance(state, node, traverser, reach, turn, traversal, pass);
     auto actions = get_legal_actions(state);
     if (actions.empty())
-        return terminal(state, traverser, reach[1-traverser]);
-    const auto& hands = hands_on_board(state.board);
+        return prepare ? std::vector<float>{} : terminal(state, traverser, reach[1-traverser], warm);
+    const auto& hands = warm ? std::as_const(board_hands).at(state.board) : hands_on_board(state.board);
     const auto& in_range = hands.in_range[state.active];
     const auto legal_count = hands.combos.size();
-    if (node.children.empty()) {
+    if (!warm && node.children.empty()) {
         node.children.resize(actions.size());
         node.regret_sum.resize(legal_count * actions.size());
         node.strategy_sum.resize(in_range.size() * actions.size());
@@ -118,14 +212,16 @@ std::vector<float> Solver::solve(GameState state, Node& node, int traverser,
     auto strategy = training ? get_strategy(actions.size(), legal_count, node.regret_sum)
         : best_response ? std::vector<float>{} : average_strategy(node, hands, state.active, actions.size());
     std::vector<std::vector<float>> child_values;
-    std::vector<float> values(1326);
+    std::vector<float> values(prepare ? 0 : 1326);
     for (std::size_t a = 0; a < actions.size(); ++a) {
         auto next = reach;
         const auto offset = a * legal_count;
         if (!best_response)
             for (std::size_t slot = 0; slot < legal_count; ++slot)
                 next[state.active][hands.combos[slot]] *= strategy[offset + slot];
-        auto child = solve(next_state(state, actions[a]), node.children[a], traverser, next, turn, traversal);
+        auto child = solve(next_state(state, actions[a]), node.children[a], traverser, next, turn, traversal, pass);
+        if (prepare)
+            continue;
         for (std::size_t slot = 0; slot < legal_count; ++slot) {
             int combo = hands.combos[slot];
             if (best_response)
@@ -136,7 +232,7 @@ std::vector<float> Solver::solve(GameState state, Node& node, int traverser,
         if (training && traverser == state.active)
             child_values.push_back(std::move(child));
     }
-    if (training && traverser == state.active) {
+    if (!prepare && training && traverser == state.active) {
         for (std::size_t a = 0; a < actions.size(); ++a) {
             const auto offset = a * legal_count;
             for (std::size_t slot = 0; slot < legal_count; ++slot) {
@@ -152,24 +248,44 @@ std::vector<float> Solver::solve(GameState state, Node& node, int traverser,
     return values;
 }
 
+void Solver::deal_reach(Reach& next, const Reach& reach, std::uint64_t board, double denominator) const {
+    for (std::size_t player = 0; player < reach.size(); ++player) {
+        next[player].resize(1326);
+        for (int i = 0; i < 1326; ++i)
+            next[player][i] = (masks[i] & board) ? 0 : reach[player][i] / denominator;
+    }
+}
+
 std::vector<float> Solver::chance(GameState state, Node& node, int traverser,
-                                  const Reach& reach, std::optional<Card> turn, Traversal traversal) {
-    const auto& deals = groups.at(turn ? static_cast<int>(*turn) : -1);
-    if (node.children.empty())
+                                  const Reach& reach, std::optional<Card> turn, Traversal traversal, Pass pass) {
+    const auto& deals = std::as_const(groups).at(turn ? static_cast<int>(*turn) : -1);
+    if (pass == Pass::Serial && node.children.empty())
         node.children.resize(deals.size());
-    std::vector<double> sum(1326);
     const double denominator = turn ? 44.0 : 45.0;
+    const auto offset = pass == Pass::Merge || pass == Pass::Prepare ? parallel->offsets.at(&node) : 0;
+    if (pass == Pass::Prepare) {
+        for (std::size_t index = 0; index < deals.size(); ++index) {
+            auto& job = parallel->jobs[offset + index];
+            deal_reach(job.reach, reach, job.state.board, denominator);
+        }
+        return {};
+    }
+
+    std::vector<double> sum(1326);
     for (std::size_t index = 0; index < deals.size(); ++index) {
         const auto& deal = deals[index];
-        auto next = state;
-        next.board |= Hands::card_bit(deal.card);
-        auto next_reach = reach;
-        for (auto& player : next_reach)
-            for (int i = 0; i < 1326; ++i)
-                player[i] = (masks[i] & next.board) ? 0 : player[i] / denominator;
-        auto child = solve(next, node.children[index], traverser, next_reach, turn ? turn : std::optional<Card>(deal.card), traversal);
+        std::vector<float> child;
+        if (pass == Pass::Merge) {
+            child = std::move(parallel->jobs[offset + index].values);
+        } else {
+            auto next = state;
+            next.board |= Hands::card_bit(deal.card);
+            Reach next_reach;
+            deal_reach(next_reach, reach, next.board, denominator);
+            child = solve(next, node.children[index], traverser, next_reach, turn.value_or(deal.card), traversal, pass);
+        }
         for (const auto& physical : deal.deals) {
-            const auto& mapping = permutations.at(physical.to_representative);
+            const auto& mapping = std::as_const(permutations).at(physical.to_representative);
             for (int i = 0; i < 1326; ++i)
                 sum[i] += child[mapping[i]];
         }
@@ -179,8 +295,11 @@ std::vector<float> Solver::chance(GameState state, Node& node, int traverser,
 
 double Solver::exploitability(GameState state, double mass) {
     double total = 0;
+    const bool matching_tree = tree_warm && root_layout == betting_root_key(state, std::nullopt);
     for (int player : {P1, P2}) {
-        auto values = solve(state, root, player, ranges, std::nullopt, Traversal::BestResponse);
+        auto values = matching_tree
+            ? run_pass(state, player, ranges, std::nullopt, Traversal::BestResponse)
+            : solve(state, root, player, ranges, std::nullopt, Traversal::BestResponse);
         for (std::size_t combo = 0; combo < values.size(); ++combo)
             total += double(ranges[player][combo]) * values[combo];
     }
@@ -416,7 +535,18 @@ void Solver::write_node(std::ostream& out, GameState state, const Node& node,
     out << "]}";
 }
 
-std::vector<float> Solver::terminal(GameState state, int traverser, const std::vector<float>& opponent) {
+const std::vector<std::pair<int,int>>& Solver::showdown_order(std::uint64_t board) {
+    auto& order = rankings[board];
+    if (order.empty()) {
+        for (int i = 0; i < 1326; ++i)
+            if (!(masks[i] & board))
+                order.emplace_back(evaluate_board(masks[i], board), i);
+        std::sort(order.begin(), order.end());
+    }
+    return order;
+}
+
+std::vector<float> Solver::terminal(GameState state, int traverser, const std::vector<float>& opponent, bool warm) {
     std::vector<float> values(1326);
     struct Mass {
         double total = 0;
@@ -443,13 +573,7 @@ std::vector<float> Solver::terminal(GameState state, int traverser, const std::v
                 values[i] = payoff * (all.compatible(cards[i]) + opponent[i]);
         return values;
     }
-    auto& order = rankings[state.board];
-    if (order.empty()) {
-        for (int i = 0; i < 1326; ++i)
-            if (!(masks[i] & state.board))
-                order.emplace_back(evaluate_board(masks[i], state.board), i);
-        std::sort(order.begin(), order.end());
-    }
+    const auto& order = warm ? std::as_const(rankings).at(state.board) : showdown_order(state.board);
     Mass weaker;
     for (std::size_t begin = 0; begin < order.size();) {
         std::size_t end = begin;

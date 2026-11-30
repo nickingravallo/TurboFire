@@ -2,9 +2,24 @@
 #include "hands.hpp"
 #include "usage.hpp"
 #include <charconv>
+#include <cstdlib>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+
+static unsigned configured_threads() {
+    const char* setting = std::getenv("TURBOFIRE_THREADS");
+    if (!setting)
+        return 0;
+    const std::string_view value(setting);
+    unsigned workers;
+    const auto end = value.data() + value.size();
+    const auto parsed = std::from_chars(value.data(), end, workers);
+    if (parsed.ec != std::errc{} || parsed.ptr != end || workers == 0)
+        throw std::invalid_argument("TURBOFIRE_THREADS must be a positive integer");
+    return workers;
+}
 
 static std::vector<double> sizes_from_arg(const char* arg) {
     std::istringstream input(arg);
@@ -92,7 +107,7 @@ int main(int argc, char** argv) {
             rules.raise_to_multipliers = sizes_from_arg(argv[9]);
             betting.fill(rules);
         }
-        Solver solver(flop, hero, villain, mode == "shared", betting);
+        Solver solver(flop, hero, villain, mode == "shared", betting, configured_threads());
         std::cout << std::setprecision(10);
         if (worker) {
             double target = std::stod(argv[10]);
