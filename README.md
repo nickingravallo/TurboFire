@@ -1,6 +1,8 @@
 # TurboFire
 
-<img src="web/public/images/turbofire.png" alt="TurboFire logo" width="180">
+<p align="center">
+  <img src="web/public/images/turbofire.png" alt="TurboFire logo" width="180">
+</p>
 
 A game theory optimal poker solver. MacOS only (for now)
 
