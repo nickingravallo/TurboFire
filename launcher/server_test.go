@@ -126,7 +126,7 @@ func TestEnteredRunoutKeepsAllFutureDeals(t *testing.T) {
 			}
 		}
 		body := `{"session":1,"path":[` + path + `]}`
-		res := call(t, func(w http.ResponseWriter, r *http.Request) { s.sessionRequest(w, r, false) }, body)
+		res := call(t, func(w http.ResponseWriter, r *http.Request) { s.sessionRequest(w, r, "node") }, body)
 		if err := json.Unmarshal(res.Body.Bytes(), &node); err != nil {
 			t.Fatal(err)
 		}
@@ -196,7 +196,7 @@ func TestStopKeepsTrainedTree(t *testing.T) {
 			return
 		}
 		stopped = true
-		stop := call(t, func(w http.ResponseWriter, r *http.Request) { s.sessionRequest(w, r, true) }, `{"session":1}`)
+		stop := call(t, func(w http.ResponseWriter, r *http.Request) { s.sessionRequest(w, r, "stop") }, `{"session":1}`)
 		if stop.Code != 204 {
 			t.Fatal("Stop was rejected")
 		}
@@ -205,7 +205,50 @@ func TestStopKeepsTrainedTree(t *testing.T) {
 	if !strings.Contains(response.Body.String(), `"status":"stopped"`) {
 		t.Fatalf("Expected a completed iteration after stopping: %s", response.Body.String())
 	}
-	call(t, func(w http.ResponseWriter, r *http.Request) { s.sessionRequest(w, r, false) }, `{"session":1,"path":[]}`)
+	call(t, func(w http.ResponseWriter, r *http.Request) { s.sessionRequest(w, r, "node") }, `{"session":1,"path":[]}`)
+}
+
+func TestPauseResumeAndRestartSolve(t *testing.T) {
+	s := testServer(t)
+	control := func(action string) *httptest.ResponseRecorder {
+		t.Helper()
+		return call(t, func(w http.ResponseWriter, r *http.Request) { s.sessionRequest(w, r, action) }, `{"session":1}`)
+	}
+	response := httptest.NewRecorder()
+	flushes := 0
+	w := stopOnFlush{response, func() {
+		flushes++
+		switch flushes {
+		case 1:
+			if pause := control("pause"); strings.TrimSpace(pause.Body.String()) != `{"paused":true}` {
+				t.Fatalf("Pause failed: %s", pause.Body)
+			}
+			if resume := control("resume"); strings.TrimSpace(resume.Body.String()) != `{"paused":false}` {
+				t.Fatalf("Resume failed: %s", resume.Body)
+			}
+		case 2:
+			if pause := control("pause"); strings.TrimSpace(pause.Body.String()) != `{"paused":true}` {
+				t.Fatalf("Second pause failed: %s", pause.Body)
+			}
+			if cancel := control("cancel"); cancel.Code != http.StatusNoContent {
+				t.Fatal("Could not discard the paused solve")
+			}
+		}
+	}}
+	s.train(w, httptest.NewRequest(http.MethodPost, "/api/train", strings.NewReader(solveWithRunout)))
+	if !strings.HasSuffix(strings.TrimSpace(response.Body.String()), `{"status":"cancelled"}`) {
+		t.Fatalf("Discarded solve did not close its stream: %s", response.Body)
+	}
+	stream := call(t, s.train, solveWithRunout)
+	if !strings.HasPrefix(stream.Body.String(), `{"session":2}`) || !strings.Contains(stream.Body.String(), `"iteration":1`) {
+		t.Fatalf("Restart did not begin a new solve: %s", stream.Body)
+	}
+	call(t, func(w http.ResponseWriter, r *http.Request) { s.sessionRequest(w, r, "node") }, `{"session":2,"path":[]}`)
+	stale := httptest.NewRecorder()
+	s.sessionRequest(stale, httptest.NewRequest(http.MethodPost, "/api/cancel", strings.NewReader(`{"session":1}`)), "cancel")
+	if stale.Code != http.StatusNotFound {
+		t.Fatalf("Stale session could control the restarted solve: HTTP %d", stale.Code)
+	}
 }
 
 func TestExploitabilityCheckInterval(t *testing.T) {
@@ -257,7 +300,7 @@ func TestExploitabilityCheckInterval(t *testing.T) {
 			if !reflect.DeepEqual(checks, tc.checks) || completed != tc.checks[len(tc.checks)-1] || final != tc.status {
 				t.Fatalf("Expected checks at %v and status %q, got: %s", tc.checks, tc.status, stream.Body.String())
 			}
-			call(t, func(w http.ResponseWriter, r *http.Request) { s.sessionRequest(w, r, false) }, `{"session":1,"path":[]}`)
+			call(t, func(w http.ResponseWriter, r *http.Request) { s.sessionRequest(w, r, "node") }, `{"session":1,"path":[]}`)
 		})
 	}
 }
@@ -284,7 +327,7 @@ func TestSolvedTreeKeepsRareActionsAndRunouts(t *testing.T) {
 	}
 	view := func(path string) node {
 		t.Helper()
-		res := call(t, func(w http.ResponseWriter, r *http.Request) { s.sessionRequest(w, r, false) },
+		res := call(t, func(w http.ResponseWriter, r *http.Request) { s.sessionRequest(w, r, "node") },
 			`{"session":1,"path":[`+path+`]}`)
 		var result node
 		if err := json.Unmarshal(res.Body.Bytes(), &result); err != nil {

@@ -6,7 +6,7 @@ import Tree from './Tree';
 import { readSettings, saveSettings } from './settings';
 import './style.css';
 
-const tabs = ['Solver', 'Ranges', 'Actions'];
+const tabs = ['Ranges', 'Actions', 'Solver'];
 
 function Board({ board, onChange, onRandom }) {
   const [focused, setFocused] = useState(null);
@@ -14,6 +14,14 @@ function Board({ board, onChange, onRandom }) {
   return (
     <>
       <div className="board">
+        <button type="button" className="random-board" aria-label="Shuffle board" onClick={() => {
+          setFocused(null);
+          onRandom();
+        }}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
+            <path d="M3 6h2c5 0 9 12 14 12h2m-4-4 4 4-4 4M3 18h2c5 0 9-12 14-12h2m-4-4 4 4-4 4" />
+          </svg>
+        </button>
         {[[0, 1, 2], [3], [4]].map((indices, street) => (
           <div className="street" key={streets[street]}>
             <span>{streets[street]}</span>
@@ -32,10 +40,6 @@ function Board({ board, onChange, onRandom }) {
           </div>
         ))}
       </div>
-      <button type="button" className="random-board" onClick={() => {
-        setFocused(null);
-        onRandom();
-      }}>Random Board</button>
       {focused !== null && (
         <div className="card-picker" aria-label="Card picker">
           <button type="button" className="picker-close" aria-label="Close card picker"
@@ -178,11 +182,13 @@ function App() {
   const [progress, setProgress] = useState(null);
   const [exploitability, setExploitability] = useState(null);
   const [session, setSession] = useState(null);
-  const [stopping, setStopping] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [control, setControl] = useState(null);
   const [initial, setInitial] = useState(null);
-  const [busy, setBusy] = useState(false);
+  const [running, setRunning] = useState(false);
   const [error, setError] = useState('');
   const revision = useRef(0);
+  const busy = running || control === 'restart';
 
   useEffect(() => {
     if (!menu) return;
@@ -207,16 +213,20 @@ function App() {
     setError('');
   }
 
-  async function solve(event) {
+  function solve(event) {
     event.preventDefault();
-    if (busy) return;
+    if (!busy) startSolve();
+  }
+
+  async function startSolve() {
     resetResult();
     const submitted = revision.current;
+    setSession(null);
+    setPaused(false);
+    setControl(null);
     try {
       const request = getSolveRequest(board, ranges, bets, raise, target, exploitabilityCheckInterval);
-      setSession(null);
-      setStopping(false);
-      setBusy(true);
+      setRunning(true);
       const response = await fetch('/api/train', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -238,30 +248,27 @@ function App() {
           const lines = pending.split('\n');
           pending = lines.pop();
           for (const line of lines) {
-            if (!line) continue;
+            if (!line || submitted !== revision.current) continue;
             const update = JSON.parse(line);
             if (update.error) throw new Error(update.error);
+            if (update.status === 'cancelled') return;
             if (update.session) {
               id = update.session;
               setSession(id);
               continue;
             }
             if (Object.hasOwn(update, 'ramBytes')) {
-              if (submitted === revision.current) {
-                setUsage((previous) => ({
-                  ramBytes: update.ramBytes,
-                  cpuPercent: update.cpuPercent,
-                  activity: update.activity ?? previous?.activity,
-                }));
-              }
+              setUsage((previous) => ({
+                ramBytes: update.ramBytes,
+                cpuPercent: update.cpuPercent,
+                activity: update.activity ?? previous?.activity,
+              }));
             }
             if (!Object.hasOwn(update, 'iteration')) continue;
-            if (submitted === revision.current) {
-              setProgress({ iteration: update.iteration, status: update.status });
-              if (typeof update.exploitability === 'number') {
-                setExploitability(update.exploitability);
-                setInitial((first) => first ?? update.exploitability);
-              }
+            setProgress({ iteration: update.iteration, status: update.status });
+            if (typeof update.exploitability === 'number') {
+              setExploitability(update.exploitability);
+              setInitial((first) => first ?? update.exploitability);
             }
             finished = update.status !== 'training';
           }
@@ -277,28 +284,62 @@ function App() {
         setError(problem instanceof TypeError ? 'Could not reach the solver API.' : problem.message);
       }
     } finally {
-      setBusy(false);
+      if (submitted === revision.current) {
+        revision.current += 1;
+        setRunning(false);
+        setSession(null);
+        setPaused(false);
+        setControl((previous) => previous === 'restart' ? previous : null);
+      }
     }
   }
 
-  async function stop() {
-    setStopping(true);
+  async function changeSolve(action) {
+    if (!session || control) return;
+    const submitted = revision.current;
+    setControl(action);
+    setError('');
     try {
-      await sessionRequest('stop', session);
+      const result = await sessionRequest(action === 'restart' ? 'cancel' : action, session);
+      if (action === 'restart') {
+        startSolve();
+      } else if (action !== 'stop' && submitted === revision.current) {
+        setPaused(result.paused);
+        setControl(null);
+      }
     } catch (problem) {
-      setError(problem.message);
-      setStopping(false);
+      if (action === 'restart' || submitted === revision.current) {
+        setError(problem.message);
+        setControl(null);
+      }
     }
   }
 
   const status = progress?.status;
+  const phase = usage?.activity?.phase;
+  const building = !phase || phase === 'starting' || phase === 'building';
+  const training = !status || status === 'training';
+  const isPaused = paused && training;
+  const showPausedControls = busy && (isPaused || control === 'restart');
+  const canControl = session && !control && training;
+  const progressLabel = progress ? `Iteration ${progress.iteration}`
+    : isPaused ? 'Paused' : building ? 'Building Tree…' : 'Solving…';
   const remaining = Math.max(0, exploitability - Number(target));
   const gap = Math.max(0, initial - Number(target));
   const towardTarget = gap > 0 ? Math.max(0, 1 - remaining / gap) : Number(remaining === 0);
+  const completion = exploitability === null ? 0 : Math.floor(towardTarget * 100);
   const cutoff = Math.min(100, Math.max(0, Number(rareActionCutoff))) / 100;
 
   return (
     <>
+      <nav className="tabs" aria-label="Main" inert={menu}>
+        {tabs.map((name) => (
+          <button type="button" key={name} aria-current={tab === name ? 'page' : undefined}
+            onClick={() => setTab(name)}>
+            {name}
+          </button>
+        ))}
+      </nav>
       <button type="button" className="menu-button" aria-label={menu ? 'Close sidebar' : 'Open sidebar'}
         aria-expanded={menu} aria-controls="sidebar" onClick={() => setMenu(!menu)}>
         <span className="menu-icon" aria-hidden="true" />
@@ -306,6 +347,11 @@ function App() {
       <div className="sidebar-backdrop" hidden={!menu} onClick={() => setMenu(false)} />
       <aside id="sidebar" className="sidebar" aria-label="Settings" hidden={!menu}>
         <h2>Settings</h2>
+        <SidebarSetting id="exploitability-target" label="Target exploitability (% pot)" placeholder=""
+          value={target} disabled={busy} onChange={(value) => {
+            setTarget(value);
+            resetResult();
+          }} />
         {tree && (
           <SidebarSetting id="rare-action-cutoff" label="Rare action cutoff (%)" max="100"
             value={rareActionCutoff} onChange={setRareActionCutoff}>
@@ -318,17 +364,8 @@ function App() {
       </aside>
 
       <main className={tab === 'Solver' ? 'solver-layout' : undefined} inert={menu}>
-        <nav className="tabs" aria-label="Main">
-          {tabs.map((name) => (
-            <button type="button" key={name} aria-current={tab === name ? 'page' : undefined}
-              onClick={() => setTab(name)}>
-              {name}
-            </button>
-          ))}
-        </nav>
-
-        <section className="panel" aria-label="Solver" hidden={tab !== 'Solver'}>
-          <form onSubmit={solve} aria-busy={busy}>
+        <section aria-label="Solver" hidden={tab !== 'Solver'}>
+          <form onSubmit={solve}>
             <fieldset disabled={busy}>
               <Board board={board} onChange={(index, value) => {
                 if (cardAlreadyUsed(board, index, value)) {
@@ -341,34 +378,45 @@ function App() {
                 setBoard(randomBoard());
                 resetResult();
               }} />
-              <label className="exploit-target">
-                Target exploitability (% pot)
-                <input type="number" min="0" step="any" value={target} onChange={(event) => {
-                  setTarget(event.target.value);
-                  resetResult();
-                }} />
-              </label>
-              <button type="submit" className="solve">
-                {busy ? 'Solving…' : 'Solve'}
-              </button>
             </fieldset>
+            <div className="solve-controls">
+              {!busy && <button type="submit" className="solve">Solve</button>}
+              {busy && !showPausedControls && (
+                <button type="button" className="solve" disabled={!canControl} onClick={() => changeSolve('pause')}>
+                  Pause
+                </button>
+              )}
+              {showPausedControls && (
+                <>
+                  <button type="button" className="solve" disabled={!canControl} onClick={() => changeSolve('restart')}>
+                    Restart
+                  </button>
+                  <button type="button" className="solve" disabled={!canControl} onClick={() => changeSolve('resume')}>
+                    Resume
+                  </button>
+                </>
+              )}
+            </div>
           </form>
           {error && <p className="error solve-error" role="alert">{error}</p>}
           {(busy || progress) && (
             <div className="solve-progress">
-              <progress aria-label="Progress toward exploitability target"
-                value={exploitability === null ? undefined : towardTarget} max={1} />
+              <div className="progress-meter">
+                <progress aria-label="Progress toward exploitability target" value={completion} max={100} />
+                <span aria-hidden="true">{completion}% complete</span>
+              </div>
               <p role="status">
-                {progress ? `Iteration ${progress.iteration}` : 'Solving…'}
+                {progressLabel}
                 {exploitability !== null && ` · ${exploitability.toPrecision(4)}% / ${target}% pot`}
+                {isPaused && progress && ' · Paused'}
                 {status === 'target' && ' · Target reached'}
                 {status === 'stopped' && ' · Stopped'}
                 {status === 'limit' && ' · Iteration limit reached'}
               </p>
               <SolverUsage usage={usage} />
-              {busy && (
-                <button type="button" disabled={!session || stopping || (status && status !== 'training')} onClick={stop}>
-                  {stopping ? 'Stopping…' : 'Stop and view tree'}
+              {busy && !showPausedControls && (
+                <button type="button" disabled={!canControl} onClick={() => changeSolve('stop')}>
+                  {control === 'stop' ? 'Stopping…' : 'Stop and view tree'}
                 </button>
               )}
             </div>
@@ -376,7 +424,7 @@ function App() {
           {tree && <Tree root={tree.root} session={tree.id} board={board} cutoff={cutoff} />}
         </section>
 
-        <section className="panel" aria-label="Ranges" hidden={tab !== 'Ranges'}>
+        <section aria-label="Ranges" hidden={tab !== 'Ranges'}>
           <fieldset disabled={busy}>
             <Ranges ranges={ranges} onChange={(player, range) => {
               setRanges((previous) => ({ ...previous, [player]: range }));
@@ -385,7 +433,7 @@ function App() {
           </fieldset>
         </section>
 
-        <section className="panel" aria-label="Actions" hidden={tab !== 'Actions'}>
+        <section aria-label="Actions" hidden={tab !== 'Actions'}>
           <fieldset disabled={busy}>
             <Actions bets={bets} raise={raise} onBetChange={(player, index, value) => {
               setBets((previous) => ({
@@ -400,6 +448,9 @@ function App() {
           </fieldset>
         </section>
       </main>
+      <footer className="app-footer" inert={menu}>
+        <img src="/images/turbofire.png" width="112" height="112" alt="TurboFire is a free poker solver" />
+      </footer>
     </>
   );
 }

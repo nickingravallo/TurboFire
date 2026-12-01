@@ -47,6 +47,7 @@ type worker struct {
 	input   io.WriteCloser
 	output  *bufio.Reader
 	ready   bool
+	paused  bool
 	cleanup sync.Once
 }
 
@@ -57,6 +58,21 @@ func (w *worker) close() {
 		w.cmd.Wait()
 		os.RemoveAll(w.dir)
 	})
+}
+
+func (w *worker) setPaused(paused bool) error {
+	if w.paused == paused {
+		return nil
+	}
+	signal := syscall.SIGCONT
+	if paused {
+		signal = syscall.SIGSTOP
+	}
+	if err := w.cmd.Process.Signal(signal); err != nil {
+		return err
+	}
+	w.paused = paused
+	return nil
 }
 
 type server struct {
@@ -251,40 +267,51 @@ func (s *server) train(w http.ResponseWriter, r *http.Request) {
 		case <-watch:
 		}
 	}()
+	var final []byte
 	for {
 		line, err := session.output.ReadBytes('\n')
 		if err != nil {
-			close(watch)
-			<-cancelled
-			s.mu.Lock()
-			session.close()
-			if s.active == session {
-				s.active = nil
-			}
-			s.mu.Unlock()
-			enc.Encode(map[string]string{"error": "Solve ended early. Check that the ranges contain compatible hands and that enough memory is available."})
-			flush.Flush()
-			return
+			break
 		}
 		var progress struct {
 			Status string `json:"status"`
 		}
 		if err := json.Unmarshal(line, &progress); err != nil || progress.Status != "training" {
-			close(watch)
-			<-cancelled
-			s.mu.Lock()
-			session.ready = true
-			w.Write(line)
-			flush.Flush()
-			s.mu.Unlock()
-			return
+			final = line
+			break
 		}
 		w.Write(line)
 		flush.Flush()
 	}
+	close(watch)
+	<-cancelled
+
+	s.mu.Lock()
+	discarded := s.active != session
+	if !discarded {
+		// A pause can reach the worker just after it publishes its final result.
+		if final == nil || r.Context().Err() != nil || session.setPaused(false) != nil {
+			session.close()
+			s.active = nil
+			final = nil
+		} else {
+			session.ready = true
+		}
+	}
+	s.mu.Unlock()
+
+	switch {
+	case discarded:
+		enc.Encode(map[string]string{"status": "cancelled"})
+	case final == nil:
+		enc.Encode(map[string]string{"error": "Solve ended early. Check that the ranges contain compatible hands and that enough memory is available."})
+	default:
+		w.Write(final)
+	}
+	flush.Flush()
 }
 
-func (s *server) sessionRequest(w http.ResponseWriter, r *http.Request, stop bool) {
+func (s *server) sessionRequest(w http.ResponseWriter, r *http.Request, action string) {
 	if r.Method != http.MethodPost {
 		writeError(w, 405, "Use POST")
 		return
@@ -304,9 +331,29 @@ func (s *server) sessionRequest(w http.ResponseWriter, r *http.Request, stop boo
 		writeError(w, 404, "Solve a board to open the tree")
 		return
 	}
-	if stop {
+	switch action {
+	case "pause", "resume":
+		if !session.ready {
+			if err := session.setPaused(action == "pause"); err != nil {
+				writeError(w, 500, "Could not "+action+" the solver")
+				return
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]bool{"paused": session.paused})
+		return
+	case "cancel":
+		s.active = nil
+		session.close()
+		w.WriteHeader(204)
+		return
+	case "stop":
 		if !session.ready {
 			if err := os.WriteFile(filepath.Join(session.dir, "stop"), nil, 0600); err != nil {
+				writeError(w, 500, "Could not stop the solver")
+				return
+			}
+			if err := session.setPaused(false); err != nil {
 				writeError(w, 500, "Could not stop the solver")
 				return
 			}
@@ -365,8 +412,10 @@ func run(port int) error {
 	s := &server{executable: executable}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/train", s.train)
-	mux.HandleFunc("/api/node", func(w http.ResponseWriter, r *http.Request) { s.sessionRequest(w, r, false) })
-	mux.HandleFunc("/api/stop", func(w http.ResponseWriter, r *http.Request) { s.sessionRequest(w, r, true) })
+	for _, action := range []string{"node", "pause", "resume", "cancel", "stop"} {
+		action := action
+		mux.HandleFunc("/api/"+action, func(w http.ResponseWriter, r *http.Request) { s.sessionRequest(w, r, action) })
+	}
 	mux.Handle("/", http.FileServer(http.FS(site)))
 	address := fmt.Sprintf("127.0.0.1:%d", port)
 	httpServer := &http.Server{Addr: address, Handler: mux}
