@@ -219,9 +219,9 @@ func TestExploitabilityCheckInterval(t *testing.T) {
 		checks []int
 		status string
 	}{
-		{"default", `"iterations":11,`, []int{10, 11}, "limit"},
-		{"custom with sampling", `"iterations":8,"samplingThreshold":1000,"exploitabilityCheckInterval":3,`, []int{3, 6, 8}, "limit"},
-		{"target reached", `"iterations":8,"target":1000,"exploitabilityCheckInterval":3,`, []int{3}, "target"},
+		{"default", `"iterations":11,`, []int{1, 10, 11}, "limit"},
+		{"custom with sampling", `"iterations":8,"samplingThreshold":1000,"exploitabilityCheckInterval":3,`, []int{1, 3, 6, 8}, "limit"},
+		{"target reached", `"iterations":8,"target":1000,"exploitabilityCheckInterval":3,`, []int{1}, "target"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := testServer(t)

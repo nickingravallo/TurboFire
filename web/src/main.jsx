@@ -177,7 +177,7 @@ function App() {
   const [exploitabilityCheckInterval, setExploitabilityCheckInterval] = useState(settings.exploitabilityCheckInterval);
   const [usage, setUsage] = useState(null);
   const [progress, setProgress] = useState(null);
-  const [measurement, setMeasurement] = useState(null);
+  const [exploitability, setExploitability] = useState(null);
   const [session, setSession] = useState(null);
   const [stopping, setStopping] = useState(false);
   const [initial, setInitial] = useState(null);
@@ -202,7 +202,7 @@ function App() {
     revision.current += 1;
     setTree(null);
     setProgress(null);
-    setMeasurement(null);
+    setExploitability(null);
     setUsage(null);
     setInitial(null);
     setError('');
@@ -261,7 +261,7 @@ function App() {
             if (submitted === revision.current) {
               setProgress({ iteration: update.iteration, status: update.status });
               if (typeof update.exploitability === 'number') {
-                setMeasurement({ iteration: update.iteration, value: update.exploitability });
+                setExploitability(update.exploitability);
                 setInitial((first) => first ?? update.exploitability);
               }
             }
@@ -294,7 +294,7 @@ function App() {
   }
 
   const status = progress?.status;
-  const remaining = measurement ? Math.max(0, measurement.value - Number(target)) : 0;
+  const remaining = Math.max(0, exploitability - Number(target));
   const gap = Math.max(0, initial - Number(target));
   const towardTarget = gap > 0 ? Math.max(0, 1 - remaining / gap) : Number(remaining === 0);
 
@@ -360,10 +360,11 @@ function App() {
           {error && <p className="error solve-error" role="alert">{error}</p>}
           {(busy || progress) && (
             <div className="solve-progress">
-              {measurement && <progress aria-label="Progress toward exploitability target" value={towardTarget} max={1} />}
+              <progress aria-label="Progress toward exploitability target"
+                value={exploitability === null ? undefined : towardTarget} max={1} />
               <p role="status">
                 {progress ? `Iteration ${progress.iteration}` : 'Solving…'}
-                {measurement && ` · ${measurement.value.toPrecision(4)}% / ${target}% pot (Exploitability calculated on i. ${measurement.iteration})`}
+                {exploitability !== null && ` · ${exploitability.toPrecision(4)}% / ${target}% pot`}
                 {status === 'target' && ' · Target reached'}
                 {status === 'stopped' && ' · Stopped'}
                 {status === 'limit' && ' · Iteration limit reached'}

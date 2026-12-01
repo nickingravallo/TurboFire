@@ -141,7 +141,7 @@ int main(int argc, char** argv) {
                     solver.train(state, std::nullopt, 1, sampling);
                     usage.iteration_completed(i);
                     bool stopped = std::filesystem::exists(stop);
-                    if (i % check_interval != 0 && i != iterations && !stopped)
+                    if (i != 1 && i % check_interval != 0 && i != iterations && !stopped)
                         continue;
                     const double exploit = 100.0 * solver.exploitability(state, mass) / state.pot;
                     stopped = stopped || std::filesystem::exists(stop);
