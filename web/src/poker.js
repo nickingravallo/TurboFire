@@ -101,7 +101,7 @@ export async function extendBranch(path, choice, loadNode, preferredRunout = [])
 export const defaultExploitabilityCheckInterval = 10;
 
 export function getSolveRequest(board, ranges, betInputs, raiseInput, targetInput,
-  samplingInput = '', rareActionInput = '', checkIntervalInput = '') {
+  checkIntervalInput = '') {
   const flop = board.slice(0, 3);
   if (flop.some((card) => !card)) {
     throw new Error('Enter all three flop cards.');
@@ -136,21 +136,13 @@ export function getSolveRequest(board, ranges, betInputs, raiseInput, targetInpu
   if (targetInput === '' || !Number.isFinite(target) || target < 0) {
     throw new Error('Enter a nonnegative exploitability target.');
   }
-  const samplingThreshold = samplingInput === '' ? null : Number(samplingInput);
-  if (samplingThreshold !== null && (!Number.isFinite(samplingThreshold) || samplingThreshold < 0)) {
-    throw new Error('Enter a nonnegative sampling threshold.');
-  }
-  const rareActionCutoff = rareActionInput === '' ? null : Number(rareActionInput);
-  if (rareActionCutoff !== null && (!Number.isFinite(rareActionCutoff) || rareActionCutoff < 0 || rareActionCutoff > 100)) {
-    throw new Error('Enter a rare action cutoff between 0 and 100.');
-  }
   const exploitabilityCheckInterval = checkIntervalInput === ''
     ? defaultExploitabilityCheckInterval : Number(checkIntervalInput);
   if (!Number.isSafeInteger(exploitabilityCheckInterval) || exploitabilityCheckInterval < 1) {
     throw new Error('Enter a positive whole number for the exploitability check interval.');
   }
   return {
-    board: flop.join(''), target, samplingThreshold, rareActionCutoff, exploitabilityCheckInterval,
+    board: flop.join(''), target, exploitabilityCheckInterval,
     iterations: 10000,
     setup: { ranges, bets, raise },
   };

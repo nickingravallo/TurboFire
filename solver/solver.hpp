@@ -9,7 +9,6 @@
 #include <algorithm>
 #include <atomic>
 #include <memory>
-#include <random>
 
 #define FLOP  0
 #define TURN  1
@@ -72,7 +71,6 @@ inline auto betting_root_key(const GameState& s, std::optional<turbofire::Card> 
 struct Node {
     std::vector<Node> children;
     std::vector<float> regret_sum, strategy_sum;
-    std::size_t regret_iteration = 0;
 };
 
 class SolvePool;
@@ -80,12 +78,10 @@ class SolvePool;
 class Solver {
 public:
     Solver(std::array<turbofire::Card, 3> flop, std::vector<float> hero,
-           std::vector<float> villain, bool share, BettingConfig betting = {}, unsigned workers = 0,
-           double rare_action_cutoff = 0);
+           std::vector<float> villain, bool share, BettingConfig betting = {}, unsigned workers = 0);
     ~Solver();
     std::vector<BettingAction> get_legal_actions(const GameState& state) const;
-    std::vector<float> train(GameState state, std::optional<turbofire::Card> turn, int iterations,
-                             bool sample_chance = false);
+    std::vector<float> train(GameState state, std::optional<turbofire::Card> turn, int iterations);
     double exploitability(GameState state, double mass);
     void write_view(std::ostream& out, GameState state, const std::vector<int>& path);
     void write_tree(std::ostream& out, GameState state, std::optional<turbofire::Card> turn);
@@ -104,13 +100,9 @@ private:
         // Indices into combos for hands with positive starting weight.
         std::array<std::vector<int>, 2> in_range;
     };
-    struct DealMass {
-        double total = 0;
-        std::array<double, 52> held{};
-    };
     std::map<std::uint64_t, BoardHands> board_hands;
     const BoardHands& hands_on_board(std::uint64_t board);
-    enum class Traversal { Train, BestResponse, SeedSampling, Sample };
+    enum class Traversal { Train, BestResponse };
     enum class Pass { Serial, Prepare, Subtree, Merge };
     enum class Phase { Starting, Building, TrainP1, TrainP2, BestResponseP1, BestResponseP2 };
     struct Parallel;
@@ -124,10 +116,9 @@ private:
     std::array<std::array<int,2>,1326> cards;
     std::map<std::uint64_t, std::vector<std::pair<int,int>>> rankings;
     unsigned worker_limit;
-    double rare_action_cutoff;
     bool tree_warm = false;
-    std::vector<double> positive_regret_discounts{1.0};
-    std::mt19937 sampling_random;
+    std::size_t iteration = 0;
+    float positive_regret_discount = 1;
     std::unique_ptr<Parallel> parallel;
     std::atomic<Phase> phase{Phase::Starting};
     std::shared_ptr<const SolvePool> observed_pool;
@@ -141,20 +132,15 @@ private:
     std::vector<float> chance(GameState state, Node& node, int traverser,
                               const Reach& reach, std::optional<turbofire::Card> turn,
                               Traversal traversal, Pass pass);
-    DealMass joint_deal_mass(const Reach& reach) const;
     void deal_reach(Reach& next, const Reach& reach, std::uint64_t board, double denominator) const;
     std::vector<float> terminal(GameState state, int traverser, const std::vector<float>& opponent, bool warm);
     const std::vector<std::pair<int,int>>& showdown_order(std::uint64_t board);
     std::vector<float> average_strategy(const Node& node, const BoardHands& hands,
                                         int player, std::size_t actions) const;
-    std::vector<bool> excluded_actions(const Node& node, const BoardHands& hands, int player,
-                                       const std::vector<float>& reach, std::size_t actions) const;
-    static void restrict_strategy(std::vector<float>& strategy, std::size_t combos,
-                                  const std::vector<bool>& excluded);
     bool is_chance(const GameState& state) const;
     void write_node(std::ostream& out, GameState state, const Node& node,
                     std::optional<turbofire::Card> turn);
     static GameState next_state(GameState prev, BettingAction action);
     static std::vector<float> get_strategy(std::size_t legal_actions, std::size_t num_combos,
-                                           const std::vector<float>& regret, const std::vector<bool>& excluded);
+                                           const std::vector<float>& regret);
 };

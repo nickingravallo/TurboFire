@@ -172,7 +172,6 @@ function App() {
   const [raise, setRaise] = useState(settings.raise);
   const [tree, setTree] = useState(null);
   const [target, setTarget] = useState(settings.target);
-  const [samplingThreshold, setSamplingThreshold] = useState(settings.samplingThreshold);
   const [rareActionCutoff, setRareActionCutoff] = useState(settings.rareActionCutoff);
   const [exploitabilityCheckInterval, setExploitabilityCheckInterval] = useState(settings.exploitabilityCheckInterval);
   const [usage, setUsage] = useState(null);
@@ -195,8 +194,8 @@ function App() {
   }, [menu]);
 
   useEffect(() => {
-    saveSettings({ board, ranges, bets, raise, target, samplingThreshold, rareActionCutoff, exploitabilityCheckInterval });
-  }, [board, ranges, bets, raise, target, samplingThreshold, rareActionCutoff, exploitabilityCheckInterval]);
+    saveSettings({ board, ranges, bets, raise, target, rareActionCutoff, exploitabilityCheckInterval });
+  }, [board, ranges, bets, raise, target, rareActionCutoff, exploitabilityCheckInterval]);
 
   function resetResult() {
     revision.current += 1;
@@ -214,8 +213,7 @@ function App() {
     resetResult();
     const submitted = revision.current;
     try {
-      const request = getSolveRequest(board, ranges, bets, raise, target,
-        samplingThreshold, rareActionCutoff, exploitabilityCheckInterval);
+      const request = getSolveRequest(board, ranges, bets, raise, target, exploitabilityCheckInterval);
       setSession(null);
       setStopping(false);
       setBusy(true);
@@ -297,6 +295,7 @@ function App() {
   const remaining = Math.max(0, exploitability - Number(target));
   const gap = Math.max(0, initial - Number(target));
   const towardTarget = gap > 0 ? Math.max(0, 1 - remaining / gap) : Number(remaining === 0);
+  const cutoff = Math.min(100, Math.max(0, Number(rareActionCutoff))) / 100;
 
   return (
     <>
@@ -307,15 +306,12 @@ function App() {
       <div className="sidebar-backdrop" hidden={!menu} onClick={() => setMenu(false)} />
       <aside id="sidebar" className="sidebar" aria-label="Settings" hidden={!menu}>
         <h2>Settings</h2>
-        <SidebarSetting id="sampling-threshold" label="Sampling threshold (% pot)" disabled={busy}
-          value={samplingThreshold} onChange={setSamplingThreshold}>
-          At or below this exploitability, the solver samples later-street card groups. Groups with more reach are drawn more often.
-          Leave blank to turn sampling off.
-        </SidebarSetting>
-        <SidebarSetting id="rare-action-cutoff" label="Rare action cutoff (%)" max="100" disabled={busy}
-          value={rareActionCutoff} onChange={setRareActionCutoff}>
-          Betting actions below this frequency are skipped in training and hidden in the tree. Leave blank or enter 0 to turn this off.
-        </SidebarSetting>
+        {tree && (
+          <SidebarSetting id="rare-action-cutoff" label="Rare action cutoff (%)" max="100"
+            value={rareActionCutoff} onChange={setRareActionCutoff}>
+            Hide actions below this frequency in the solved tree. Leave blank or enter 0 to show every action.
+          </SidebarSetting>
+        )}
         <SidebarSetting id="exploitability-check-interval" label="Exploitability check interval (iterations)"
           min={1} step={1} placeholder={defaultExploitabilityCheckInterval} disabled={busy}
           value={exploitabilityCheckInterval} onChange={setExploitabilityCheckInterval} />
@@ -377,7 +373,7 @@ function App() {
               )}
             </div>
           )}
-          {tree && <Tree root={tree.root} session={tree.id} board={board} />}
+          {tree && <Tree root={tree.root} session={tree.id} board={board} cutoff={cutoff} />}
         </section>
 
         <section className="panel" aria-label="Ranges" hidden={tab !== 'Ranges'}>

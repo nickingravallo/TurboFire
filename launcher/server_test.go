@@ -220,7 +220,7 @@ func TestExploitabilityCheckInterval(t *testing.T) {
 		status string
 	}{
 		{"default", `"iterations":11,`, []int{1, 10, 11}, "limit"},
-		{"custom with sampling", `"iterations":8,"samplingThreshold":1000,"exploitabilityCheckInterval":3,`, []int{1, 3, 6, 8}, "limit"},
+		{"custom", `"iterations":8,"exploitabilityCheckInterval":3,`, []int{1, 3, 6, 8}, "limit"},
 		{"target reached", `"iterations":8,"target":1000,"exploitabilityCheckInterval":3,`, []int{1}, "target"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -262,20 +262,25 @@ func TestExploitabilityCheckInterval(t *testing.T) {
 	}
 }
 
-func TestRareActionCutoffKeepsCallRunouts(t *testing.T) {
+func TestSolvedTreeKeepsRareActionsAndRunouts(t *testing.T) {
 	t.Setenv("TURBOFIRE_THREADS", "4")
 	s := testServer(t)
-	input := `{"board":"6cJd7s","target":0,"iterations":3,"rareActionCutoff":2,"setup":{
+	input := `{"board":"6cJd7s","target":0,"iterations":4,"setup":{
 		"ranges":{"hero":{"AA":1},"villain":{"KK":1}},
 		"bets":{"hero":[2],"villain":[2]},"raise":null}}`
 	stream := call(t, s.train, input)
-	if !strings.Contains(stream.Body.String(), `"iteration":3`) || !strings.Contains(stream.Body.String(), `"status":"limit"`) {
-		t.Fatalf("Expected the worker to accept a cutoff with chance sampling disabled: %s", stream.Body.String())
+	if !strings.Contains(stream.Body.String(), `"iteration":4`) || !strings.Contains(stream.Body.String(), `"status":"limit"`) {
+		t.Fatalf("Expected four training iterations: %s", stream.Body.String())
 	}
 	type node struct {
-		Kind   string
-		Cards  []int
-		Ranges [][][]float64
+		Kind    string
+		Cards   []int
+		Ranges  [][][]float64
+		Actions []struct {
+			Choice    int
+			Label     string
+			Frequency float64
+		}
 	}
 	view := func(path string) node {
 		t.Helper()
@@ -286,6 +291,13 @@ func TestRareActionCutoffKeepsCallRunouts(t *testing.T) {
 			t.Fatal(err)
 		}
 		return result
+	}
+	afterBet := view("1")
+	if len(afterBet.Actions) != 2 || afterBet.Actions[0].Label != "Call" || afterBet.Actions[0].Choice != 0 ||
+		afterBet.Actions[0].Frequency <= 0 || afterBet.Actions[0].Frequency >= .02 ||
+		afterBet.Actions[1].Label != "Fold" || afterBet.Actions[1].Choice != 1 ||
+		math.Abs(afterBet.Actions[0].Frequency+afterBet.Actions[1].Frequency-1) > 1e-7 {
+		t.Fatalf("Expected the original frequencies and choices for a rare call and a fold: %+v", afterBet.Actions)
 	}
 	for _, example := range []struct {
 		path   string
@@ -300,56 +312,5 @@ func TestRareActionCutoffKeepsCallRunouts(t *testing.T) {
 		if len(before) < 2 || math.Abs(call.Ranges[example.player][example.hand][0]-before[0]*before[1]) > 1e-7 {
 			t.Fatalf("Expected the call range to preserve combo weights for player %d", example.player)
 		}
-	}
-}
-
-func TestRareActionCutoffRemovesBelowThresholdBranches(t *testing.T) {
-	t.Setenv("TURBOFIRE_THREADS", "4")
-	const setup = `"board":"6cJd7s","target":0,"iterations":4,"setup":{
-		"ranges":{"hero":{"AA":1},"villain":{"KK":1}},
-		"bets":{"hero":[2],"villain":[2]},"raise":null}}`
-	type node struct {
-		Kind    string
-		Error   string
-		Cards   []int
-		Actions []struct {
-			Choice    int
-			Label     string
-			Frequency float64
-		}
-	}
-	for _, cutoff := range []string{"0", "2"} {
-		t.Run(cutoff, func(t *testing.T) {
-			s := testServer(t)
-			call(t, s.train, `{"rareActionCutoff":`+cutoff+`,`+setup)
-			view := func(path string) node {
-				t.Helper()
-				var result node
-				res := call(t, func(w http.ResponseWriter, r *http.Request) { s.sessionRequest(w, r, false) },
-					`{"session":1,"path":[`+path+`]}`)
-				if err := json.Unmarshal(res.Body.Bytes(), &result); err != nil {
-					t.Fatal(err)
-				}
-				return result
-			}
-			afterBet := view("1")
-			if cutoff == "0" {
-				if len(afterBet.Actions) != 2 || afterBet.Actions[0].Label != "Call" ||
-					afterBet.Actions[0].Frequency <= 0 || afterBet.Actions[0].Frequency >= .02 || view("1,0").Kind != "deal" {
-					t.Fatalf("Expected a below-2%% call and its runouts with the cutoff off: %+v", afterBet)
-				}
-				return
-			}
-			if len(afterBet.Actions) != 1 || afterBet.Actions[0].Label != "Fold" ||
-				afterBet.Actions[0].Choice != 1 || afterBet.Actions[0].Frequency != 1 || view("1,1").Kind != "fold" {
-				t.Fatalf("Expected only the retained fold with its original choice: %+v", afterBet)
-			}
-			if view("1,0").Error == "" || view("1,0,0").Error == "" {
-				t.Fatal("The pruned call or its runout is still accessible")
-			}
-			if call := view("0,1,0"); call.Kind != "deal" || len(call.Cards) != 49 {
-				t.Fatal("The retained call lost its legal runouts")
-			}
-		})
 	}
 }

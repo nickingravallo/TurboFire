@@ -14,8 +14,13 @@ function actionLabel(action) {
   return action.chips ? `${action.label} ${action.chips}` : action.label;
 }
 
-function RangeView({ node, player, selected, onSelect }) {
+function isVisibleAction(action, cutoff) {
+  return action.frequency === null || action.frequency >= cutoff;
+}
+
+function RangeView({ node, player, selected, onSelect, cutoff }) {
   const weights = node.ranges[player];
+  const visibleActions = node.actions?.filter((action) => isVisibleAction(action, cutoff));
   const actionColors = node.actions?.map(({ label }, index) => {
     const choices = colors[label];
     const offset = node.actions.slice(0, index).filter((action) => action.label === label).length;
@@ -31,8 +36,8 @@ function RangeView({ node, player, selected, onSelect }) {
               aria-label={`${hand}, ${percentage.format(weight)} reach weight`}
               onClick={() => onSelect(i)}>
               <span className="cell-fill" style={{ width: weight > 0 ? '100%' : '0' }}>
-                {mix.map((part, action) => (
-                  <span key={action} style={{ flexGrow: part, backgroundColor: actionColors[action] }} />
+                {!!mix.length && visibleActions.map(({ choice }) => (
+                  <span key={choice} style={{ flexGrow: mix[choice], backgroundColor: actionColors[choice] }} />
                 ))}
               </span>
               <span className="cell-label">{hand}</span>
@@ -40,10 +45,10 @@ function RangeView({ node, player, selected, onSelect }) {
           );
         })}
       </div>
-      {actionColors && node.player === player && (
+      {!!visibleActions?.length && node.player === player && (
         <div className="range-key" aria-label="Action colors">
-          {node.actions.map((action, index) => (
-            <span key={index} className="mix-label" style={{ '--action-color': actionColors[index] }}>
+          {visibleActions.map((action) => (
+            <span key={action.choice} className="mix-label" style={{ '--action-color': actionColors[action.choice] }}>
               {actionLabel(action)}
             </span>
           ))}
@@ -53,9 +58,9 @@ function RangeView({ node, player, selected, onSelect }) {
         <div className="hand-detail" aria-live="polite">
           <strong>{handGrid.flat()[selected]}</strong>
           <span>Reach {percentage.format(weights[selected][0])}</span>
-          {weights[selected].slice(1).map((part, index) => (
-            <span key={index} className="mix-label" style={{ '--action-color': actionColors[index] }}>
-              {actionLabel(node.actions[index])} {percentage.format(part)}
+          {weights[selected].length > 1 && visibleActions.map((action) => (
+            <span key={action.choice} className="mix-label" style={{ '--action-color': actionColors[action.choice] }}>
+              {actionLabel(action)} {percentage.format(weights[selected][action.choice + 1])}
             </span>
           ))}
         </div>
@@ -64,8 +69,8 @@ function RangeView({ node, player, selected, onSelect }) {
   );
 }
 
-export default function Tree({ root, session, board }) {
-  const [path, setPath] = useState(() => [{
+export default function Tree({ root, session, board, cutoff }) {
+  const [branch, setBranch] = useState(() => [{
     board: board.slice(0, 3).map(cardId), node: root, choices: [],
   }]);
   const [step, setStep] = useState(0);
@@ -75,7 +80,13 @@ export default function Tree({ root, session, board }) {
   const [error, setError] = useState('');
   const timeline = useRef(null);
   const activeStep = useRef(null);
-  const current = path[step];
+  const hiddenStep = branch.findIndex((entry, index) => {
+    const action = branch[index - 1]?.node.actions?.find(({ choice }) => choice === entry.choices.at(-1));
+    return action && !isVisibleAction(action, cutoff);
+  });
+  const path = hiddenStep < 0 ? branch : branch.slice(0, hiddenStep);
+  const activeIndex = Math.min(step, path.length - 1);
+  const current = path[activeIndex];
   const { node } = current;
   const player = perspective ?? node.player ?? 0;
 
@@ -91,7 +102,7 @@ export default function Tree({ root, session, board }) {
     const rowBottom = Math.min(row.bottom, row.top + visibleBottom - visibleTop);
     if (row.top < visibleTop) scroller.scrollTop += row.top - visibleTop;
     else if (rowBottom > visibleBottom) scroller.scrollTop += rowBottom - visibleBottom;
-  }, [step, path]);
+  }, [activeIndex, branch, hiddenStep]);
 
   function visit(index) {
     setStep(index);
@@ -109,10 +120,10 @@ export default function Tree({ root, session, board }) {
     setLoading(true);
     try {
       const preferredRunout = board.slice(3).map((card) => isCard(card) ? cardId(card) : null);
-      const branch = await extendBranch(path.slice(0, index + 1), choice,
+      const nextBranch = await extendBranch(path.slice(0, index + 1), choice,
         (choices) => sessionRequest('node', session, choices), preferredRunout);
-      setPath(branch);
-      visit(branch.length - 1);
+      setBranch(nextBranch);
+      visit(nextBranch.length - 1);
     } catch (problem) {
       setError(problem.message);
     } finally {
@@ -125,7 +136,7 @@ export default function Tree({ root, session, board }) {
     if (entry.node.kind === 'action') {
       return (
         <div className="action-rows">
-          {entry.node.actions.map((action) => (
+          {entry.node.actions.filter((action) => isVisibleAction(action, cutoff)).map((action) => (
             <button type="button" key={action.choice} disabled={loading}
               className={previousChoice === action.choice ? 'chosen' : 'alternative'}
               onClick={() => advance(index, action.choice)}>
@@ -170,8 +181,8 @@ export default function Tree({ root, session, board }) {
               <h2>{street} <span>{entries[0].entry.board.map(cardLabel).join(' ')}</span></h2>
               <div className="street-nodes">
                 {entries.map(({ entry, index }) => (
-                  <div className="timeline-node" key={index} ref={index === step ? activeStep : undefined}>
-                    <button type="button" aria-current={index === step ? 'step' : undefined}
+                  <div className="timeline-node" key={index} ref={index === activeIndex ? activeStep : undefined}>
+                    <button type="button" aria-current={index === activeIndex ? 'step' : undefined}
                       disabled={loading} onClick={() => visit(index)}>
                       {nodeLabel(entry)}
                     </button>
@@ -198,7 +209,9 @@ export default function Tree({ root, session, board }) {
             </button>
           ))}
         </div>
-        <RangeView node={node} player={player} selected={selected} onSelect={setSelected} />
+        <RangeView node={node} player={player} cutoff={cutoff}
+          selected={selected?.entry === current ? selected.hand : null}
+          onSelect={(hand) => setSelected({ entry: current, hand })} />
       </div>
     </section>
   );
