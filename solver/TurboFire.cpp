@@ -34,9 +34,17 @@ static std::vector<double> sizes_from_arg(const char* arg) {
     return sizes;
 }
 
+static double threshold_from_arg(const char* arg, const char* error) {
+    char* end;
+    const double threshold = std::strtod(arg, &end);
+    if (end == arg || *end || !std::isfinite(threshold) || threshold < 0)
+        throw std::invalid_argument(error);
+    return threshold;
+}
+
 int main(int argc, char** argv) {
     try {
-        bool worker = argc == 12 && std::string(argv[4]) == "--worker";
+        bool worker = argc >= 12 && argc <= 14 && std::string(argv[4]) == "--worker";
         bool export_tree = argc == 10 && std::string(argv[4]) == "--tree";
         bool custom = worker || export_tree;
         if (argc > 4 && !custom)
@@ -107,23 +115,36 @@ int main(int argc, char** argv) {
             rules.raise_to_multipliers = sizes_from_arg(argv[9]);
             betting.fill(rules);
         }
-        Solver solver(flop, hero, villain, mode == "shared", betting, configured_threads());
+        const double rare_action_cutoff = worker && argc == 14
+            ? threshold_from_arg(argv[13], "Expected a rare action cutoff between 0 and 100") / 100 : 0;
+        Solver solver(flop, hero, villain, mode == "shared", betting, configured_threads(), rare_action_cutoff);
         std::cout << std::setprecision(10);
         if (worker) {
             double target = std::stod(argv[10]);
             const std::filesystem::path stop = argv[11];
+            std::optional<double> sampling_threshold;
+            if (argc >= 13 && *argv[12])
+                sampling_threshold = threshold_from_arg(argv[12], "Expected a nonnegative sampling threshold");
             {
                 SolveUsage usage(solver);
+                constexpr int sampled_check_interval = 4;
+                int next_check = 1;
+                bool sampling = false;
                 for (int i = 1; i <= iterations; ++i) {
-                    solver.train(state, std::nullopt, 1);
+                    solver.train(state, std::nullopt, 1, sampling);
+                    bool stopped = std::filesystem::exists(stop);
+                    if (i < next_check && i != iterations && !stopped)
+                        continue;
                     const double exploit = 100.0 * solver.exploitability(state, mass) / state.pot;
-                    const bool stopped = std::filesystem::exists(stop);
+                    stopped = stopped || std::filesystem::exists(stop);
                     const char* status = stopped ? "stopped" : exploit <= target ? "target"
                         : i == iterations ? "limit" : "training";
                     const bool done = stopped || exploit <= target || i == iterations;
                     usage.progress(i, exploit, status, done);
                     if (done)
                         break;
+                    sampling = sampling || (sampling_threshold && exploit <= *sampling_threshold);
+                    next_check = i + (sampling ? sampled_check_interval : 1);
                 }
             }
             for (std::string line; std::getline(std::cin, line);) {

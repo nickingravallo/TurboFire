@@ -29,6 +29,8 @@ export function readSettings() {
     bets: { hero: defaultBets, villain: defaultBets },
     raise: '2.5',
     target: '0.25',
+    samplingThreshold: '16',
+    rareActionCutoff: '2',
   };
   if (!saved) return settings;
 
@@ -55,6 +57,13 @@ export function readSettings() {
   }
   if (saved.raise === '' || (numericInput(saved.raise) && Number(saved.raise) > 1)) settings.raise = saved.raise;
   if (numericInput(saved.target) && Number(saved.target) >= 0) settings.target = saved.target;
+  if (saved.samplingThreshold === '' || (numericInput(saved.samplingThreshold) && Number(saved.samplingThreshold) >= 0)) {
+    settings.samplingThreshold = saved.samplingThreshold;
+  }
+  if (saved.rareActionCutoff === '' || (numericInput(saved.rareActionCutoff)
+      && Number(saved.rareActionCutoff) >= 0 && Number(saved.rareActionCutoff) <= 100)) {
+    settings.rareActionCutoff = saved.rareActionCutoff;
+  }
   return settings;
 }
 

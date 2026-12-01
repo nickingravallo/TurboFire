@@ -111,9 +111,9 @@ static void check_parallel_traversal(const std::array<turbofire::Card, 3>& flop,
     Solver serial(flop, hero, villain, true, config, 1);
     Solver parallel(flop, hero, villain, true, config, 4);
 
-    auto compare = [&](int iterations) {
-        const auto expected = serial.train(state, std::nullopt, iterations);
-        const auto actual = parallel.train(state, std::nullopt, iterations);
+    auto compare = [&](int iterations, bool sample = false) {
+        const auto expected = serial.train(state, std::nullopt, iterations, sample);
+        const auto actual = parallel.train(state, std::nullopt, iterations, sample);
         if (actual != expected || parallel.action_nodes != serial.action_nodes ||
             parallel.strategy_bytes != serial.strategy_bytes)
             throw std::runtime_error("Parallel training differs from serial training");
@@ -124,11 +124,33 @@ static void check_parallel_traversal(const std::array<turbofire::Card, 3>& flop,
         parallel.write_view(parallel_view, state, {0, 0, 12});
         if (serial_view.str() != parallel_view.str())
             throw std::runtime_error("Parallel training produced a different strategy view");
+        return actual;
     };
     compare(1);
     compare(2);
     state.pot = 60;
     compare(2); // A tree rebuild must also rebuild the saved job frontier.
+    Solver exact(flop, hero, villain, true, config, 1);
+    exact.train(state, std::nullopt, 2);
+    if (compare(1, true) != exact.train(state, std::nullopt, 1))
+        throw std::runtime_error("Sampling must seed its reference values with a full pass");
+    if (compare(3, true) == exact.train(state, std::nullopt, 3))
+        throw std::runtime_error("Sampling did not change the training traversal");
+    state.pot = 40;
+    compare(3, true); // Starting over must seed fresh references after warming the tree.
+
+    Solver rare_serial(flop, hero, villain, true, config, 1, 0.4);
+    Solver rare_parallel(flop, hero, villain, true, config, 4, 0.4);
+    if (rare_serial.train(state, std::nullopt, 3) != rare_parallel.train(state, std::nullopt, 3))
+        throw std::runtime_error("Rare-action draws differ between serial and parallel training");
+    Solver full_training(flop, hero, villain, true, config, 1);
+    full_training.train(state, std::nullopt, 3);
+    if (rare_serial.train(state, std::nullopt, 2) == full_training.train(state, std::nullopt, 2))
+        throw std::runtime_error("Rare-action cutoff did not change training");
+    rare_parallel.train(state, std::nullopt, 2);
+    if (rare_serial.train(state, std::nullopt, 4, true) != rare_parallel.train(state, std::nullopt, 4, true) ||
+        rare_serial.exploitability(state, 1) != rare_parallel.exploitability(state, 1))
+        throw std::runtime_error("Combined sampling differs between serial and parallel traversal");
 }
 
 int main() {

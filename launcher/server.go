@@ -30,10 +30,12 @@ var cardBoard = regexp.MustCompile(`^([2-9TJQKA][shdc]){3,5}$`)
 const ranks = "AKQJT98765432"
 
 type request struct {
-	Board      string  `json:"board"`
-	Target     float64 `json:"target"`
-	Iterations int     `json:"iterations"`
-	Setup      struct {
+	Board             string   `json:"board"`
+	Target            float64  `json:"target"`
+	Iterations        int      `json:"iterations"`
+	SamplingThreshold *float64 `json:"samplingThreshold"`
+	RareActionCutoff  *float64 `json:"rareActionCutoff"`
+	Setup             struct {
 		Ranges map[string]map[string]float64 `json:"ranges"`
 		Bets   map[string][]float64          `json:"bets"`
 		Raise  *float64                      `json:"raise"`
@@ -100,6 +102,12 @@ func number(value float64) string {
 func (r request) options() ([]string, []string, error) {
 	if !cardBoard.MatchString(r.Board) || r.Target < 0 || r.Iterations < 1 || r.Iterations > 10000 {
 		return nil, nil, fmt.Errorf("Enter a valid board, target, and iteration limit")
+	}
+	if r.SamplingThreshold != nil && *r.SamplingThreshold < 0 {
+		return nil, nil, fmt.Errorf("Enter a nonnegative sampling threshold")
+	}
+	if r.RareActionCutoff != nil && (*r.RareActionCutoff < 0 || *r.RareActionCutoff > 100) {
+		return nil, nil, fmt.Errorf("Enter a rare action cutoff between 0 and 100")
 	}
 	seen := make(map[string]bool)
 	for i := 0; i < len(r.Board); i += 2 {
@@ -172,6 +180,15 @@ func (s *server) start(req request, files, sizes []string) (*worker, error) {
 	}
 	args = append(args, sizes...)
 	args = append(args, number(req.Target), filepath.Join(dir, "stop"))
+	if req.SamplingThreshold != nil {
+		args = append(args, number(*req.SamplingThreshold))
+	}
+	if req.RareActionCutoff != nil {
+		if req.SamplingThreshold == nil {
+			args = append(args, "")
+		}
+		args = append(args, number(*req.RareActionCutoff))
+	}
 	cmd := exec.Command(s.executable, args...)
 	cmd.Stderr = os.Stderr
 	input, err := cmd.StdinPipe()

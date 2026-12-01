@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -203,4 +204,73 @@ func TestStopKeepsTrainedTree(t *testing.T) {
 		t.Fatalf("Expected a completed iteration after stopping: %s", response.Body.String())
 	}
 	call(t, func(w http.ResponseWriter, r *http.Request) { s.sessionRequest(w, r, false) }, `{"session":1,"path":[]}`)
+}
+
+func TestSamplingThresholdChangesCheckCadence(t *testing.T) {
+	t.Setenv("TURBOFIRE_THREADS", "4")
+	s := testServer(t)
+	input := `{"board":"2s7sJs","target":0,"iterations":6,"samplingThreshold":1000,"setup":{
+		"ranges":{"hero":{"AA":1},"villain":{"KK":1}},
+		"bets":{"hero":[2],"villain":[2]},"raise":null}}`
+	stream := call(t, s.train, input)
+	var measured []int
+	var final string
+	for _, line := range strings.Split(strings.TrimSpace(stream.Body.String()), "\n") {
+		var update struct {
+			Iteration int
+			Status    string
+		}
+		if err := json.Unmarshal([]byte(line), &update); err != nil {
+			t.Fatal(err)
+		}
+		if update.Iteration > 0 {
+			measured = append(measured, update.Iteration)
+			final = update.Status
+		}
+	}
+	if len(measured) != 3 || measured[0] != 1 || measured[1] != 5 || measured[2] != 6 || final != "limit" {
+		t.Fatalf("Expected an exact initial, periodic, and final check: %s", stream.Body.String())
+	}
+	call(t, func(w http.ResponseWriter, r *http.Request) { s.sessionRequest(w, r, false) }, `{"session":1,"path":[]}`)
+}
+
+func TestRareActionCutoffKeepsCallRunouts(t *testing.T) {
+	t.Setenv("TURBOFIRE_THREADS", "4")
+	s := testServer(t)
+	input := `{"board":"6cJd7s","target":0,"iterations":3,"rareActionCutoff":2,"setup":{
+		"ranges":{"hero":{"AA":1},"villain":{"KK":1}},
+		"bets":{"hero":[2],"villain":[2]},"raise":null}}`
+	stream := call(t, s.train, input)
+	if !strings.Contains(stream.Body.String(), `"iteration":3`) || !strings.Contains(stream.Body.String(), `"status":"limit"`) {
+		t.Fatalf("Expected the worker to accept a cutoff with chance sampling disabled: %s", stream.Body.String())
+	}
+	type node struct {
+		Kind   string
+		Cards  []int
+		Ranges [][][]float64
+	}
+	view := func(path string) node {
+		t.Helper()
+		res := call(t, func(w http.ResponseWriter, r *http.Request) { s.sessionRequest(w, r, false) },
+			`{"session":1,"path":[`+path+`]}`)
+		var result node
+		if err := json.Unmarshal(res.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	for _, example := range []struct {
+		path   string
+		player int
+		hand   int
+	}{{"0,1", 0, 0}, {"1", 1, 14}} {
+		before := view(example.path).Ranges[example.player][example.hand]
+		call := view(example.path + ",0")
+		if call.Kind != "deal" || len(call.Cards) != 49 {
+			t.Fatalf("Expected all turn cards after calling from path %s", example.path)
+		}
+		if len(before) < 2 || math.Abs(call.Ranges[example.player][example.hand][0]-before[0]*before[1]) > 1e-7 {
+			t.Fatalf("Expected the call range to preserve combo weights for player %d", example.player)
+		}
+	}
 }

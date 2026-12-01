@@ -146,6 +146,20 @@ function SolverUsage({ usage }) {
   );
 }
 
+function SidebarSetting({ id, label, value, onChange, disabled, max, children }) {
+  return (
+    <div className="sidebar-setting">
+      <label htmlFor={id}>{label}</label>
+      <input id={id} type="number" min="0" max={max} step="any" placeholder="Off" disabled={disabled}
+        value={value} onChange={(event) => onChange(event.target.value)} />
+      <details>
+        <summary aria-label={`About ${label}`}>i</summary>
+        <p>{children}</p>
+      </details>
+    </div>
+  );
+}
+
 function App() {
   const [tab, setTab] = useState('Solver');
   const [menu, setMenu] = useState(false);
@@ -156,6 +170,8 @@ function App() {
   const [raise, setRaise] = useState(settings.raise);
   const [tree, setTree] = useState(null);
   const [target, setTarget] = useState(settings.target);
+  const [samplingThreshold, setSamplingThreshold] = useState(settings.samplingThreshold);
+  const [rareActionCutoff, setRareActionCutoff] = useState(settings.rareActionCutoff);
   const [usage, setUsage] = useState(null);
   const [progress, setProgress] = useState(null);
   const [session, setSession] = useState(null);
@@ -175,8 +191,8 @@ function App() {
   }, [menu]);
 
   useEffect(() => {
-    saveSettings({ board, ranges, bets, raise, target });
-  }, [board, ranges, bets, raise, target]);
+    saveSettings({ board, ranges, bets, raise, target, samplingThreshold, rareActionCutoff });
+  }, [board, ranges, bets, raise, target, samplingThreshold, rareActionCutoff]);
 
   function resetResult() {
     revision.current += 1;
@@ -193,7 +209,7 @@ function App() {
     resetResult();
     const submitted = revision.current;
     try {
-      const request = getSolveRequest(board, ranges, bets, raise, target);
+      const request = getSolveRequest(board, ranges, bets, raise, target, samplingThreshold, rareActionCutoff);
       setSession(null);
       setStopping(false);
       setBusy(true);
@@ -280,7 +296,19 @@ function App() {
         <span className="menu-icon" aria-hidden="true" />
       </button>
       <div className="sidebar-backdrop" hidden={!menu} onClick={() => setMenu(false)} />
-      <aside id="sidebar" className="sidebar" aria-label="Sidebar" hidden={!menu} />
+      <aside id="sidebar" className="sidebar" aria-label="Settings" hidden={!menu}>
+        <h2>Settings</h2>
+        <SidebarSetting id="sampling-threshold" label="Sampling threshold (% pot)" disabled={busy}
+          value={samplingThreshold} onChange={setSamplingThreshold}>
+          At or below this exploitability, the solver samples later-street branches. More likely betting lines and cards are drawn more often, and rare branches can still be drawn.
+          The solver checks exact exploitability every four iterations during sampling. Leave blank to turn sampling off.
+        </SidebarSetting>
+        <SidebarSetting id="rare-action-cutoff" label="Rare action cutoff (%)" max="100" disabled={busy}
+          value={rareActionCutoff} onChange={setRareActionCutoff}>
+          When a hero or villain action stays below this frequency, the solver trains its flop or turn continuation less often.
+          Normal training resumes as its frequency rises. Leave blank or enter 0 to turn this off.
+        </SidebarSetting>
+      </aside>
 
       <main inert={menu}>
         <nav className="tabs" aria-label="Main">

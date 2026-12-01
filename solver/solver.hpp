@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <atomic>
 #include <memory>
+#include <random>
 
 #define FLOP  0
 #define TURN  1
@@ -78,10 +79,12 @@ class SolvePool;
 class Solver {
 public:
     Solver(std::array<turbofire::Card, 3> flop, std::vector<float> hero,
-           std::vector<float> villain, bool share, BettingConfig betting = {}, unsigned workers = 0);
+           std::vector<float> villain, bool share, BettingConfig betting = {}, unsigned workers = 0,
+           double rare_action_cutoff = 0);
     ~Solver();
     std::vector<BettingAction> get_legal_actions(const GameState& state) const;
-    std::vector<float> train(GameState state, std::optional<turbofire::Card> turn, int iterations);
+    std::vector<float> train(GameState state, std::optional<turbofire::Card> turn, int iterations,
+                             bool sample_chance = false);
     double exploitability(GameState state, double mass);
     void write_view(std::ostream& out, GameState state, const std::vector<int>& path);
     void write_tree(std::ostream& out, GameState state, std::optional<turbofire::Card> turn);
@@ -100,9 +103,13 @@ private:
         // Indices into combos for hands with positive starting weight.
         std::array<std::vector<int>, 2> in_range;
     };
+    struct DealMass {
+        double total = 0;
+        std::array<double, 52> held{};
+    };
     std::map<std::uint64_t, BoardHands> board_hands;
     const BoardHands& hands_on_board(std::uint64_t board);
-    enum class Traversal { Train, BestResponse };
+    enum class Traversal { Train, BestResponse, SeedSampling, Sample };
     enum class Pass { Serial, Prepare, Subtree, Merge };
     enum class Phase { Starting, Building, TrainP1, TrainP2, BestResponseP1, BestResponseP2 };
     struct Parallel;
@@ -116,7 +123,10 @@ private:
     std::array<std::array<int,2>,1326> cards;
     std::map<std::uint64_t, std::vector<std::pair<int,int>>> rankings;
     unsigned worker_limit;
+    double rare_action_cutoff;
     bool tree_warm = false;
+    std::mt19937 sampling_random;
+    std::mt19937 rare_action_random;
     std::unique_ptr<Parallel> parallel;
     std::atomic<Phase> phase{Phase::Starting};
     std::shared_ptr<const SolvePool> observed_pool;
@@ -126,10 +136,12 @@ private:
                                  std::optional<turbofire::Card> turn, Traversal traversal);
     std::vector<float> solve(GameState state, Node& node, int traverser,
                              const Reach& reach, std::optional<turbofire::Card> turn,
-                             Traversal traversal, Pass pass = Pass::Serial);
+                             Traversal traversal, Pass pass = Pass::Serial,
+                             std::minstd_rand* rare_draw = nullptr);
     std::vector<float> chance(GameState state, Node& node, int traverser,
                               const Reach& reach, std::optional<turbofire::Card> turn,
-                              Traversal traversal, Pass pass);
+                              Traversal traversal, Pass pass, std::minstd_rand* rare_draw);
+    DealMass joint_deal_mass(const Reach& reach) const;
     void deal_reach(Reach& next, const Reach& reach, std::uint64_t board, double denominator) const;
     std::vector<float> terminal(GameState state, int traverser, const std::vector<float>& opponent, bool warm);
     const std::vector<std::pair<int,int>>& showdown_order(std::uint64_t board);

@@ -89,9 +89,32 @@ main {
   inset: 0 auto 0 0;
   z-index: 2;
   width: min(15rem, 70vw);
+  overflow: auto;
+  padding: 4.25rem 1rem 1rem;
   background: var(--panel);
   border-right: 1px solid var(--line);
 }
+.sidebar h2 { margin: 0 0 1rem; font-size: 1rem; }
+.sidebar-setting { position: relative; font-size: .875rem; }
+.sidebar-setting + .sidebar-setting { margin-top: 1rem; }
+.sidebar-setting label { display: block; padding-right: 1.5rem; }
+.sidebar-setting input { width: 5rem; margin-top: .5rem; padding: .3rem .4rem; }
+.sidebar-setting summary {
+  position: absolute;
+  inset: 0 0 auto auto;
+  display: grid;
+  place-items: center;
+  width: 1.15rem;
+  height: 1.15rem;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--muted);
+  font-size: .75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sidebar-setting summary::-webkit-details-marker { display: none; }
+.sidebar-setting p { margin: .6rem 0 0; color: var(--muted); line-height: 1.45; }
 .sidebar-backdrop {
   position: fixed;
   inset: 0;
