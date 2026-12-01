@@ -117,6 +117,8 @@ private:
     std::map<std::uint64_t, std::vector<std::pair<int,int>>> rankings;
     unsigned worker_limit;
     bool tree_warm = false;
+    std::size_t iteration = 0;
+    float positive_regret_discount = 1;
     std::unique_ptr<Parallel> parallel;
     std::atomic<Phase> phase{Phase::Starting};
     std::shared_ptr<const SolvePool> observed_pool;
@@ -139,5 +141,6 @@ private:
     void write_node(std::ostream& out, GameState state, const Node& node,
                     std::optional<turbofire::Card> turn);
     static GameState next_state(GameState prev, BettingAction action);
-    static std::vector<float> get_strategy(std::size_t legal_actions, std::size_t num_combos, const std::vector<float>& regret);
+    static std::vector<float> get_strategy(std::size_t legal_actions, std::size_t num_combos,
+                                           const std::vector<float>& regret);
 };

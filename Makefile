@@ -1,13 +1,15 @@
 .DEFAULT_GOAL := app
-ifeq ($(shell uname -s),Darwin)
+ifneq ($(shell uname -s),Darwin)
+$(error TurboFire requires macOS)
+endif
+
+GO_PLATFORM := GOOS=darwin CGO_ENABLED=1
 ifeq ($(shell uname -m),arm64)
-GO_PLATFORM := GOARCH=arm64
+GO_PLATFORM += GOARCH=arm64
 else
-GO_PLATFORM := GOARCH=amd64
+GO_PLATFORM += GOARCH=amd64
 endif
-GO_PLATFORM += CGO_ENABLED=1
 GO_LINK := -ldflags=-linkmode=external
-endif
 
 .PHONY: app check-app clean
 app:

@@ -2,6 +2,7 @@
 #include "hands.hpp"
 #include "usage.hpp"
 #include <charconv>
+#include <cstdint>
 #include <cstdlib>
 #include <sstream>
 #include <stdexcept>
@@ -36,7 +37,7 @@ static std::vector<double> sizes_from_arg(const char* arg) {
 
 int main(int argc, char** argv) {
     try {
-        bool worker = argc == 12 && std::string(argv[4]) == "--worker";
+        bool worker = (argc == 12 || argc == 13) && std::string(argv[4]) == "--worker";
         bool export_tree = argc == 10 && std::string(argv[4]) == "--tree";
         bool custom = worker || export_tree;
         if (argc > 4 && !custom)
@@ -112,12 +113,24 @@ int main(int argc, char** argv) {
         if (worker) {
             double target = std::stod(argv[10]);
             const std::filesystem::path stop = argv[11];
+            std::uint64_t check_interval = 10;
+            if (argc == 13) {
+                const std::string_view arg(argv[12]);
+                const auto end = arg.data() + arg.size();
+                const auto parsed = std::from_chars(arg.data(), end, check_interval);
+                if (parsed.ec != std::errc{} || parsed.ptr != end || check_interval == 0)
+                    throw std::invalid_argument("Expected a positive exploitability check interval");
+            }
             {
                 SolveUsage usage(solver);
                 for (int i = 1; i <= iterations; ++i) {
                     solver.train(state, std::nullopt, 1);
+                    usage.iteration_completed(i);
+                    bool stopped = std::filesystem::exists(stop);
+                    if (i != 1 && i % check_interval != 0 && i != iterations && !stopped)
+                        continue;
                     const double exploit = 100.0 * solver.exploitability(state, mass) / state.pot;
-                    const bool stopped = std::filesystem::exists(stop);
+                    stopped = stopped || std::filesystem::exists(stop);
                     const char* status = stopped ? "stopped" : exploit <= target ? "target"
                         : i == iterations ? "limit" : "training";
                     const bool done = stopped || exploit <= target || i == iterations;

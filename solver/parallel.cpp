@@ -2,102 +2,14 @@
 
 #include <algorithm>
 #include <ostream>
-
-#if defined(__APPLE__)
 #include <sys/sysctl.h>
-#elif defined(__linux__)
-#include <charconv>
-#include <filesystem>
-#include <fstream>
-#include <sched.h>
-#include <set>
-#elif defined(_WIN32)
-#define NOMINMAX
-#include <windows.h>
-#endif
-
-#if defined(__linux__)
-static unsigned linux_cpu_quota(unsigned available) {
-    std::ifstream cgroups("/proc/self/cgroup");
-    for (std::string line; std::getline(cgroups, line);) {
-        if (line.compare(0, 4, "0::/") != 0)
-            continue;
-        const std::filesystem::path mount("/sys/fs/cgroup");
-        auto group = (mount / line.substr(4)).lexically_normal();
-        // A namespaced mount can expose only the current group's directory.
-        if (group.lexically_relative(mount).string().compare(0, 2, "..") == 0)
-            group = mount;
-        for (;;) {
-            std::ifstream control(group / "cpu.max");
-            std::string limit;
-            unsigned long long period, quota;
-            if (control >> limit >> period) {
-                const char* end = limit.data() + limit.size();
-                const auto parsed = std::from_chars(limit.data(), end, quota);
-                if (parsed.ec == std::errc{} && parsed.ptr == end && quota && period)
-                    available = std::min<unsigned long long>(available, (quota - 1) / period + 1);
-            }
-            if (group == mount)
-                break;
-            group = group.parent_path();
-        }
-        break;
-    }
-    return available;
-}
-#endif
 
 unsigned available_solver_cores() {
-    const unsigned fallback = std::max(1U, std::thread::hardware_concurrency());
-#if defined(__APPLE__)
     unsigned cores = 0;
     std::size_t size = sizeof(cores);
     if (sysctlbyname("hw.physicalcpu", &cores, &size, nullptr, 0) == 0 && cores)
         return cores;
-#elif defined(__linux__)
-    cpu_set_t allowed;
-    if (sched_getaffinity(0, sizeof(allowed), &allowed) == 0) {
-        std::set<std::string> cores;
-        for (int cpu = 0; cpu < CPU_SETSIZE; ++cpu) {
-            if (!CPU_ISSET(cpu, &allowed))
-                continue;
-            std::ifstream topology("/sys/devices/system/cpu/cpu" + std::to_string(cpu)
-                                   + "/topology/thread_siblings_list");
-            std::string siblings;
-            if (topology >> siblings)
-                cores.insert(siblings);
-            else
-                cores.insert("cpu" + std::to_string(cpu));
-        }
-        if (!cores.empty())
-            return linux_cpu_quota(static_cast<unsigned>(cores.size()));
-    }
-    return linux_cpu_quota(fallback);
-#elif defined(_WIN32)
-    DWORD bytes = 0;
-    GetLogicalProcessorInformationEx(RelationProcessorCore, nullptr, &bytes);
-    if (bytes) {
-        std::vector<unsigned char> buffer(bytes);
-        auto* info = reinterpret_cast<PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX>(buffer.data());
-        if (GetLogicalProcessorInformationEx(RelationProcessorCore, info, &bytes)) {
-            DWORD_PTR allowed = 0, system = 0;
-            const bool single_group = GetActiveProcessorGroupCount() == 1;
-            if (single_group)
-                GetProcessAffinityMask(GetCurrentProcess(), &allowed, &system);
-            unsigned cores = 0;
-            for (DWORD offset = 0; offset < bytes; ) {
-                const auto& core = *reinterpret_cast<PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX>(
-                    buffer.data() + offset);
-                if (!allowed || (allowed & core.Processor.GroupMask[0].Mask))
-                    ++cores;
-                offset += core.Size;
-            }
-            if (cores)
-                return cores;
-        }
-    }
-#endif
-    return fallback;
+    return std::max(1U, std::thread::hardware_concurrency());
 }
 
 SolvePool::SolvePool(unsigned size) : workers(size) {

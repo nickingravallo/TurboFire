@@ -98,7 +98,10 @@ export async function extendBranch(path, choice, loadNode, preferredRunout = [])
   }
 }
 
-export function getSolveRequest(board, ranges, betInputs, raiseInput, targetInput) {
+export const defaultExploitabilityCheckInterval = 10;
+
+export function getSolveRequest(board, ranges, betInputs, raiseInput, targetInput,
+  checkIntervalInput = '') {
   const flop = board.slice(0, 3);
   if (flop.some((card) => !card)) {
     throw new Error('Enter all three flop cards.');
@@ -133,8 +136,13 @@ export function getSolveRequest(board, ranges, betInputs, raiseInput, targetInpu
   if (targetInput === '' || !Number.isFinite(target) || target < 0) {
     throw new Error('Enter a nonnegative exploitability target.');
   }
+  const exploitabilityCheckInterval = checkIntervalInput === ''
+    ? defaultExploitabilityCheckInterval : Number(checkIntervalInput);
+  if (!Number.isSafeInteger(exploitabilityCheckInterval) || exploitabilityCheckInterval < 1) {
+    throw new Error('Enter a positive whole number for the exploitability check interval.');
+  }
   return {
-    board: flop.join(''), target,
+    board: flop.join(''), target, exploitabilityCheckInterval,
     iterations: 10000,
     setup: { ranges, bets, raise },
   };

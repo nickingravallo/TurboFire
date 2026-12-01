@@ -2,10 +2,12 @@ package main
 
 import (
 	"encoding/json"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -46,12 +48,13 @@ const solveWithRunout = `{"board":"2s7sJsAsKh","target":0,"iterations":2,"setup"
 func TestEnteredRunoutKeepsAllFutureDeals(t *testing.T) {
 	t.Setenv("TURBOFIRE_THREADS", "4")
 	s := testServer(t)
-	stream := call(t, s.train, solveWithRunout)
+	input := strings.Replace(solveWithRunout, `"iterations":2`, `"iterations":2,"exploitabilityCheckInterval":1`, 1)
+	stream := call(t, s.train, input)
 	lines := strings.Split(strings.TrimSpace(stream.Body.String()), "\n")
 	type updateMessage struct {
 		Iteration      int
 		Status         string
-		Exploitability float64
+		Exploitability *float64
 		CPUPercent     *float64
 		RamBytes       *uint64
 		Activity       *struct {
@@ -73,12 +76,12 @@ func TestEnteredRunoutKeepsAllFutureDeals(t *testing.T) {
 		if err := json.Unmarshal([]byte(line), &update); err != nil {
 			t.Fatal(err)
 		}
-		if update.Iteration > 0 {
+		if update.Exploitability != nil {
 			progress = append(progress, update)
 		}
 	}
 	if len(progress) != 2 || progress[0].Status != "training" ||
-		progress[0].Exploitability <= 0 || progress[0].CPUPercent == nil ||
+		*progress[0].Exploitability <= 0 || progress[0].CPUPercent == nil ||
 		progress[1].Status != "limit" {
 		t.Fatalf("Unexpected progress: %s", stream.Body.String())
 	}
@@ -203,4 +206,111 @@ func TestStopKeepsTrainedTree(t *testing.T) {
 		t.Fatalf("Expected a completed iteration after stopping: %s", response.Body.String())
 	}
 	call(t, func(w http.ResponseWriter, r *http.Request) { s.sessionRequest(w, r, false) }, `{"session":1,"path":[]}`)
+}
+
+func TestExploitabilityCheckInterval(t *testing.T) {
+	t.Setenv("TURBOFIRE_THREADS", "4")
+	const setup = `"setup":{
+		"ranges":{"hero":{"AA":1},"villain":{"KK":1}},
+		"bets":{"hero":[2],"villain":[2]},"raise":null}}`
+	for _, tc := range []struct {
+		name   string
+		params string
+		checks []int
+		status string
+	}{
+		{"default", `"iterations":11,`, []int{1, 10, 11}, "limit"},
+		{"custom", `"iterations":8,"exploitabilityCheckInterval":3,`, []int{1, 3, 6, 8}, "limit"},
+		{"target reached", `"iterations":8,"target":1000,"exploitabilityCheckInterval":3,`, []int{1}, "target"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := testServer(t)
+			stream := call(t, s.train, `{"board":"2s7sJs",`+tc.params+setup)
+			var checks []int
+			var completed int
+			var final string
+			for _, line := range strings.Split(strings.TrimSpace(stream.Body.String()), "\n") {
+				var update struct {
+					Iteration      int
+					Status         string
+					Exploitability *float64
+				}
+				if err := json.Unmarshal([]byte(line), &update); err != nil {
+					t.Fatal(err)
+				}
+				if update.Iteration == 0 {
+					continue
+				}
+				if update.Exploitability == nil {
+					completed++
+					if update.Iteration != completed || update.Status != "training" {
+						t.Fatalf("Expected iteration update %d, got %s", completed, line)
+					}
+					continue
+				}
+				if update.Iteration != completed {
+					t.Fatalf("Expected iteration %d before its exploitability, got %s", completed, line)
+				}
+				checks = append(checks, update.Iteration)
+				final = update.Status
+			}
+			if !reflect.DeepEqual(checks, tc.checks) || completed != tc.checks[len(tc.checks)-1] || final != tc.status {
+				t.Fatalf("Expected checks at %v and status %q, got: %s", tc.checks, tc.status, stream.Body.String())
+			}
+			call(t, func(w http.ResponseWriter, r *http.Request) { s.sessionRequest(w, r, false) }, `{"session":1,"path":[]}`)
+		})
+	}
+}
+
+func TestSolvedTreeKeepsRareActionsAndRunouts(t *testing.T) {
+	t.Setenv("TURBOFIRE_THREADS", "4")
+	s := testServer(t)
+	input := `{"board":"6cJd7s","target":0,"iterations":4,"setup":{
+		"ranges":{"hero":{"AA":1},"villain":{"KK":1}},
+		"bets":{"hero":[2],"villain":[2]},"raise":null}}`
+	stream := call(t, s.train, input)
+	if !strings.Contains(stream.Body.String(), `"iteration":4`) || !strings.Contains(stream.Body.String(), `"status":"limit"`) {
+		t.Fatalf("Expected four training iterations: %s", stream.Body.String())
+	}
+	type node struct {
+		Kind    string
+		Cards   []int
+		Ranges  [][][]float64
+		Actions []struct {
+			Choice    int
+			Label     string
+			Frequency float64
+		}
+	}
+	view := func(path string) node {
+		t.Helper()
+		res := call(t, func(w http.ResponseWriter, r *http.Request) { s.sessionRequest(w, r, false) },
+			`{"session":1,"path":[`+path+`]}`)
+		var result node
+		if err := json.Unmarshal(res.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	afterBet := view("1")
+	if len(afterBet.Actions) != 2 || afterBet.Actions[0].Label != "Call" || afterBet.Actions[0].Choice != 0 ||
+		afterBet.Actions[0].Frequency <= 0 || afterBet.Actions[0].Frequency >= .02 ||
+		afterBet.Actions[1].Label != "Fold" || afterBet.Actions[1].Choice != 1 ||
+		math.Abs(afterBet.Actions[0].Frequency+afterBet.Actions[1].Frequency-1) > 1e-7 {
+		t.Fatalf("Expected the original frequencies and choices for a rare call and a fold: %+v", afterBet.Actions)
+	}
+	for _, example := range []struct {
+		path   string
+		player int
+		hand   int
+	}{{"0,1", 0, 0}, {"1", 1, 14}} {
+		before := view(example.path).Ranges[example.player][example.hand]
+		call := view(example.path + ",0")
+		if call.Kind != "deal" || len(call.Cards) != 49 {
+			t.Fatalf("Expected all turn cards after calling from path %s", example.path)
+		}
+		if len(before) < 2 || math.Abs(call.Ranges[example.player][example.hand][0]-before[0]*before[1]) > 1e-7 {
+			t.Fatalf("Expected the call range to preserve combo weights for player %d", example.player)
+		}
+	}
 }

@@ -15,7 +15,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -30,10 +29,11 @@ var cardBoard = regexp.MustCompile(`^([2-9TJQKA][shdc]){3,5}$`)
 const ranks = "AKQJT98765432"
 
 type request struct {
-	Board      string  `json:"board"`
-	Target     float64 `json:"target"`
-	Iterations int     `json:"iterations"`
-	Setup      struct {
+	Board                       string  `json:"board"`
+	Target                      float64 `json:"target"`
+	Iterations                  int     `json:"iterations"`
+	ExploitabilityCheckInterval *uint64 `json:"exploitabilityCheckInterval"`
+	Setup                       struct {
 		Ranges map[string]map[string]float64 `json:"ranges"`
 		Bets   map[string][]float64          `json:"bets"`
 		Raise  *float64                      `json:"raise"`
@@ -100,6 +100,9 @@ func number(value float64) string {
 func (r request) options() ([]string, []string, error) {
 	if !cardBoard.MatchString(r.Board) || r.Target < 0 || r.Iterations < 1 || r.Iterations > 10000 {
 		return nil, nil, fmt.Errorf("Enter a valid board, target, and iteration limit")
+	}
+	if r.ExploitabilityCheckInterval != nil && *r.ExploitabilityCheckInterval == 0 {
+		return nil, nil, fmt.Errorf("Enter a positive whole number for the exploitability check interval")
 	}
 	seen := make(map[string]bool)
 	for i := 0; i < len(r.Board); i += 2 {
@@ -172,6 +175,9 @@ func (s *server) start(req request, files, sizes []string) (*worker, error) {
 	}
 	args = append(args, sizes...)
 	args = append(args, number(req.Target), filepath.Join(dir, "stop"))
+	if req.ExploitabilityCheckInterval != nil {
+		args = append(args, strconv.FormatUint(*req.ExploitabilityCheckInterval, 10))
+	}
 	cmd := exec.Command(s.executable, args...)
 	cmd.Stderr = os.Stderr
 	input, err := cmd.StdinPipe()
@@ -344,9 +350,6 @@ func run(port int) error {
 	}
 	defer os.RemoveAll(dir)
 	executable := filepath.Join(dir, "solver")
-	if runtime.GOOS == "windows" {
-		executable += ".exe"
-	}
 	native, err := bundle.ReadFile("solver-worker")
 	if err != nil {
 		return err

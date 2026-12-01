@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { cardAlreadyUsed, cardCode, cardId, cardLabel, getSolveRequest, isCard, normalizeCard, playerNames, players, randomBoard, sessionRequest, streets, suits } from './poker';
+import { cardAlreadyUsed, cardCode, cardId, cardLabel, defaultExploitabilityCheckInterval, getSolveRequest, isCard, normalizeCard, playerNames, players, randomBoard, sessionRequest, streets, suits } from './poker';
 import Ranges from './Ranges';
 import Tree from './Tree';
 import { readSettings, saveSettings } from './settings';
@@ -146,6 +146,22 @@ function SolverUsage({ usage }) {
   );
 }
 
+function SidebarSetting({ id, label, value, onChange, disabled, min = 0, max, step = 'any', placeholder = 'Off', children }) {
+  return (
+    <div className="sidebar-setting">
+      <label htmlFor={id}>{label}</label>
+      <input id={id} type="number" min={min} max={max} step={step} placeholder={placeholder} disabled={disabled}
+        value={value} onChange={(event) => onChange(event.target.value)} />
+      {children && (
+        <details>
+          <summary aria-label={`About ${label}`}>i</summary>
+          <p>{children}</p>
+        </details>
+      )}
+    </div>
+  );
+}
+
 function App() {
   const [tab, setTab] = useState('Solver');
   const [menu, setMenu] = useState(false);
@@ -156,8 +172,11 @@ function App() {
   const [raise, setRaise] = useState(settings.raise);
   const [tree, setTree] = useState(null);
   const [target, setTarget] = useState(settings.target);
+  const [rareActionCutoff, setRareActionCutoff] = useState(settings.rareActionCutoff);
+  const [exploitabilityCheckInterval, setExploitabilityCheckInterval] = useState(settings.exploitabilityCheckInterval);
   const [usage, setUsage] = useState(null);
   const [progress, setProgress] = useState(null);
+  const [exploitability, setExploitability] = useState(null);
   const [session, setSession] = useState(null);
   const [stopping, setStopping] = useState(false);
   const [initial, setInitial] = useState(null);
@@ -175,13 +194,14 @@ function App() {
   }, [menu]);
 
   useEffect(() => {
-    saveSettings({ board, ranges, bets, raise, target });
-  }, [board, ranges, bets, raise, target]);
+    saveSettings({ board, ranges, bets, raise, target, rareActionCutoff, exploitabilityCheckInterval });
+  }, [board, ranges, bets, raise, target, rareActionCutoff, exploitabilityCheckInterval]);
 
   function resetResult() {
     revision.current += 1;
     setTree(null);
     setProgress(null);
+    setExploitability(null);
     setUsage(null);
     setInitial(null);
     setError('');
@@ -193,7 +213,7 @@ function App() {
     resetResult();
     const submitted = revision.current;
     try {
-      const request = getSolveRequest(board, ranges, bets, raise, target);
+      const request = getSolveRequest(board, ranges, bets, raise, target, exploitabilityCheckInterval);
       setSession(null);
       setStopping(false);
       setBusy(true);
@@ -234,11 +254,14 @@ function App() {
                   activity: update.activity ?? previous?.activity,
                 }));
               }
-              if (!Object.hasOwn(update, 'iteration')) continue;
             }
+            if (!Object.hasOwn(update, 'iteration')) continue;
             if (submitted === revision.current) {
-              setProgress(update);
-              setInitial((first) => first ?? update.exploitability);
+              setProgress({ iteration: update.iteration, status: update.status });
+              if (typeof update.exploitability === 'number') {
+                setExploitability(update.exploitability);
+                setInitial((first) => first ?? update.exploitability);
+              }
             }
             finished = update.status !== 'training';
           }
@@ -269,9 +292,10 @@ function App() {
   }
 
   const status = progress?.status;
-  const remaining = progress ? Math.max(0, progress.exploitability - Number(target)) : 0;
+  const remaining = Math.max(0, exploitability - Number(target));
   const gap = Math.max(0, initial - Number(target));
-  const towardTarget = progress ? gap > 0 ? Math.max(0, 1 - remaining / gap) : Number(remaining === 0) : null;
+  const towardTarget = gap > 0 ? Math.max(0, 1 - remaining / gap) : Number(remaining === 0);
+  const cutoff = Math.min(100, Math.max(0, Number(rareActionCutoff))) / 100;
 
   return (
     <>
@@ -280,9 +304,20 @@ function App() {
         <span className="menu-icon" aria-hidden="true" />
       </button>
       <div className="sidebar-backdrop" hidden={!menu} onClick={() => setMenu(false)} />
-      <aside id="sidebar" className="sidebar" aria-label="Sidebar" hidden={!menu} />
+      <aside id="sidebar" className="sidebar" aria-label="Settings" hidden={!menu}>
+        <h2>Settings</h2>
+        {tree && (
+          <SidebarSetting id="rare-action-cutoff" label="Rare action cutoff (%)" max="100"
+            value={rareActionCutoff} onChange={setRareActionCutoff}>
+            Hide actions below this frequency in the solved tree. Leave blank or enter 0 to show every action.
+          </SidebarSetting>
+        )}
+        <SidebarSetting id="exploitability-check-interval" label="Exploitability check interval (iterations)"
+          min={1} step={1} placeholder={defaultExploitabilityCheckInterval} disabled={busy}
+          value={exploitabilityCheckInterval} onChange={setExploitabilityCheckInterval} />
+      </aside>
 
-      <main inert={menu}>
+      <main className={tab === 'Solver' ? 'solver-layout' : undefined} inert={menu}>
         <nav className="tabs" aria-label="Main">
           {tabs.map((name) => (
             <button type="button" key={name} aria-current={tab === name ? 'page' : undefined}
@@ -321,11 +356,11 @@ function App() {
           {error && <p className="error solve-error" role="alert">{error}</p>}
           {(busy || progress) && (
             <div className="solve-progress">
-              <progress aria-label="Progress toward exploitability target" value={towardTarget ?? undefined} max={1} />
+              <progress aria-label="Progress toward exploitability target"
+                value={exploitability === null ? undefined : towardTarget} max={1} />
               <p role="status">
-                {progress
-                  ? `Iteration ${progress.iteration} · ${progress.exploitability.toPrecision(4)}% / ${target}% pot`
-                  : 'Building the flop tree…'}
+                {progress ? `Iteration ${progress.iteration}` : 'Solving…'}
+                {exploitability !== null && ` · ${exploitability.toPrecision(4)}% / ${target}% pot`}
                 {status === 'target' && ' · Target reached'}
                 {status === 'stopped' && ' · Stopped'}
                 {status === 'limit' && ' · Iteration limit reached'}
@@ -338,7 +373,7 @@ function App() {
               )}
             </div>
           )}
-          {tree && <Tree root={tree.root} session={tree.id} board={board} />}
+          {tree && <Tree root={tree.root} session={tree.id} board={board} cutoff={cutoff} />}
         </section>
 
         <section className="panel" aria-label="Ranges" hidden={tab !== 'Ranges'}>
