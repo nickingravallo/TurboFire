@@ -2,7 +2,7 @@
 
 A game theory optimal poker solver. MacOS only (for now)
 
-[cppsolver/](cppsolver/) is a handwritten skeleton of the algorithm used for learning.
+[cppsolver/](cppsolver) is a handwritten skeleton of the algorithm used for learning.
 
 The rest of the solver is a work-in-progress product.
 
