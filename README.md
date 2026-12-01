@@ -1,6 +1,6 @@
 # TurboFire
 
-A game theory optimal poker solver. 
+A game theory optimal poker solver. MacOS only (for now)
 
 cppsolver/ is a handwritten skeleton of the algorithm used for learning. 
 

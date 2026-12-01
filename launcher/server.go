@@ -15,7 +15,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -367,9 +366,6 @@ func run(port int) error {
 	}
 	defer os.RemoveAll(dir)
 	executable := filepath.Join(dir, "solver")
-	if runtime.GOOS == "windows" {
-		executable += ".exe"
-	}
 	native, err := bundle.ReadFile("solver-worker")
 	if err != nil {
 		return err

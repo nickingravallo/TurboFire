@@ -4,17 +4,12 @@
 #include <chrono>
 #include <condition_variable>
 #include <ctime>
-#include <fstream>
 #include <iostream>
 #include <mutex>
 #include <optional>
 #include <thread>
 
-#if defined(__APPLE__)
 #include <mach/mach.h>
-#elif defined(__linux__)
-#include <unistd.h>
-#endif
 
 class SolveUsage {
 public:
@@ -53,19 +48,11 @@ private:
     std::thread sampler;
 
     static std::optional<unsigned long long> resident_bytes() {
-#if defined(__APPLE__)
         mach_task_basic_info info{};
         mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
         if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO,
                       reinterpret_cast<task_info_t>(&info), &count) == KERN_SUCCESS)
             return info.resident_size;
-#elif defined(__linux__)
-        std::ifstream stat("/proc/self/statm");
-        unsigned long long virtual_pages, resident_pages;
-        const auto page_size = sysconf(_SC_PAGESIZE);
-        if (page_size > 0 && stat >> virtual_pages >> resident_pages)
-            return resident_pages * page_size;
-#endif
         return std::nullopt;
     }
 
