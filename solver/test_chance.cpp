@@ -102,6 +102,44 @@ static void check_betting_config() {
         throw std::runtime_error("Changed effective stack must rebuild the betting tree");
 }
 
+static void check_discounted_cfr() {
+    using turbofire::Card;
+    const std::array<Card, 3> flop{0, 18, 35};
+    const Card turn = 47;
+    GameState state{};
+    state.prev_act = NONE;
+    state.street = RIVER;
+    state.pot = 40;
+    state.p1stack = state.p2stack = 80;
+    for (Card card : {flop[0], flop[1], flop[2], turn, Card{40}})
+        state.board |= Hands::card_bit(card);
+    BettingConfig config{};
+    config[RIVER] = {{0.5, 1.0}, {}, 1, std::vector<double>{}};
+    const auto hero = Hands::parse_range_to_combos(Hands::parse_range({{"AA", 1}}));
+    const auto villain = Hands::parse_range_to_combos(Hands::parse_range({{"KK", 1}}));
+    Solver solver(flop, hero, villain, true, config, 1);
+
+    solver.train(state, turn, 2);
+    solver.exploitability(state, 36);
+    solver.train(state, turn, 1);
+
+    // Hero plays uniformly, then bets pot, then splits 2:1 between half-pot and pot.
+    // The discount halves the first positive regret, and the three strategies weigh 1, 4, and 9.
+    std::ostringstream view;
+    solver.write_view(view, state, {});
+    const auto json = view.str();
+    const std::string field = "\"frequency\":";
+    std::size_t offset = 0;
+    for (double expected : {1.0 / 42, 19.0 / 42, 22.0 / 42}) {
+        offset = json.find(field, offset);
+        if (offset == std::string::npos)
+            throw std::runtime_error("Missing action frequency in DCFR strategy");
+        offset += field.size();
+        if (std::abs(std::stod(json.substr(offset)) - expected) > 1e-6)
+            throw std::runtime_error("DCFR regrets or average strategy have incorrect iteration weights");
+    }
+}
+
 static void check_parallel_traversal(const std::array<turbofire::Card, 3>& flop, GameState state,
                                      const std::vector<float>& hero, const std::vector<float>& villain) {
     BettingConfig config{};
@@ -167,6 +205,7 @@ static void check_parallel_traversal(const std::array<turbofire::Card, 3>& flop,
 
 int main() {
     check_betting_config();
+    check_discounted_cfr();
     check_scenario_ranges();
     const std::array<turbofire::Card, 3> flop{0, 5, 9};
     GameState state{};

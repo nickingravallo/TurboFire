@@ -24,6 +24,11 @@ public:
         sampler.join();
     }
 
+    void iteration_completed(int iteration) {
+        std::lock_guard<std::mutex> lock(mutex);
+        std::cout << "{\"status\":\"training\",\"iteration\":" << iteration << '}' << std::endl;
+    }
+
     void progress(int iteration, double exploitability, const char* status, bool final) {
         std::lock_guard<std::mutex> lock(mutex);
         finished = final;

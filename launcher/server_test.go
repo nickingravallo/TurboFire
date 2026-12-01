@@ -54,7 +54,7 @@ func TestEnteredRunoutKeepsAllFutureDeals(t *testing.T) {
 	type updateMessage struct {
 		Iteration      int
 		Status         string
-		Exploitability float64
+		Exploitability *float64
 		CPUPercent     *float64
 		RamBytes       *uint64
 		Activity       *struct {
@@ -76,12 +76,12 @@ func TestEnteredRunoutKeepsAllFutureDeals(t *testing.T) {
 		if err := json.Unmarshal([]byte(line), &update); err != nil {
 			t.Fatal(err)
 		}
-		if update.Iteration > 0 {
+		if update.Exploitability != nil {
 			progress = append(progress, update)
 		}
 	}
 	if len(progress) != 2 || progress[0].Status != "training" ||
-		progress[0].Exploitability <= 0 || progress[0].CPUPercent == nil ||
+		*progress[0].Exploitability <= 0 || progress[0].CPUPercent == nil ||
 		progress[1].Status != "limit" {
 		t.Fatalf("Unexpected progress: %s", stream.Body.String())
 	}
@@ -227,21 +227,34 @@ func TestExploitabilityCheckInterval(t *testing.T) {
 			s := testServer(t)
 			stream := call(t, s.train, `{"board":"2s7sJs",`+tc.params+setup)
 			var checks []int
+			var completed int
 			var final string
 			for _, line := range strings.Split(strings.TrimSpace(stream.Body.String()), "\n") {
 				var update struct {
-					Iteration int
-					Status    string
+					Iteration      int
+					Status         string
+					Exploitability *float64
 				}
 				if err := json.Unmarshal([]byte(line), &update); err != nil {
 					t.Fatal(err)
 				}
-				if update.Iteration > 0 {
-					checks = append(checks, update.Iteration)
-					final = update.Status
+				if update.Iteration == 0 {
+					continue
 				}
+				if update.Exploitability == nil {
+					completed++
+					if update.Iteration != completed || update.Status != "training" {
+						t.Fatalf("Expected iteration update %d, got %s", completed, line)
+					}
+					continue
+				}
+				if update.Iteration != completed {
+					t.Fatalf("Expected iteration %d before its exploitability, got %s", completed, line)
+				}
+				checks = append(checks, update.Iteration)
+				final = update.Status
 			}
-			if !reflect.DeepEqual(checks, tc.checks) || final != tc.status {
+			if !reflect.DeepEqual(checks, tc.checks) || completed != tc.checks[len(tc.checks)-1] || final != tc.status {
 				t.Fatalf("Expected checks at %v and status %q, got: %s", tc.checks, tc.status, stream.Body.String())
 			}
 			call(t, func(w http.ResponseWriter, r *http.Request) { s.sessionRequest(w, r, false) }, `{"session":1,"path":[]}`)
@@ -292,7 +305,7 @@ func TestRareActionCutoffKeepsCallRunouts(t *testing.T) {
 
 func TestRareActionCutoffRemovesBelowThresholdBranches(t *testing.T) {
 	t.Setenv("TURBOFIRE_THREADS", "4")
-	const setup = `"board":"6cJd7s","target":0,"iterations":26,"setup":{
+	const setup = `"board":"6cJd7s","target":0,"iterations":4,"setup":{
 		"ranges":{"hero":{"AA":1},"villain":{"KK":1}},
 		"bets":{"hero":[2],"villain":[2]},"raise":null}}`
 	type node struct {

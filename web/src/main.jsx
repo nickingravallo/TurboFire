@@ -177,6 +177,7 @@ function App() {
   const [exploitabilityCheckInterval, setExploitabilityCheckInterval] = useState(settings.exploitabilityCheckInterval);
   const [usage, setUsage] = useState(null);
   const [progress, setProgress] = useState(null);
+  const [measurement, setMeasurement] = useState(null);
   const [session, setSession] = useState(null);
   const [stopping, setStopping] = useState(false);
   const [initial, setInitial] = useState(null);
@@ -201,6 +202,7 @@ function App() {
     revision.current += 1;
     setTree(null);
     setProgress(null);
+    setMeasurement(null);
     setUsage(null);
     setInitial(null);
     setError('');
@@ -254,11 +256,14 @@ function App() {
                   activity: update.activity ?? previous?.activity,
                 }));
               }
-              if (!Object.hasOwn(update, 'iteration')) continue;
             }
+            if (!Object.hasOwn(update, 'iteration')) continue;
             if (submitted === revision.current) {
-              setProgress(update);
-              setInitial((first) => first ?? update.exploitability);
+              setProgress({ iteration: update.iteration, status: update.status });
+              if (typeof update.exploitability === 'number') {
+                setMeasurement({ iteration: update.iteration, value: update.exploitability });
+                setInitial((first) => first ?? update.exploitability);
+              }
             }
             finished = update.status !== 'training';
           }
@@ -289,9 +294,9 @@ function App() {
   }
 
   const status = progress?.status;
-  const remaining = progress ? Math.max(0, progress.exploitability - Number(target)) : 0;
+  const remaining = measurement ? Math.max(0, measurement.value - Number(target)) : 0;
   const gap = Math.max(0, initial - Number(target));
-  const towardTarget = progress ? gap > 0 ? Math.max(0, 1 - remaining / gap) : Number(remaining === 0) : null;
+  const towardTarget = gap > 0 ? Math.max(0, 1 - remaining / gap) : Number(remaining === 0);
 
   return (
     <>
@@ -355,11 +360,10 @@ function App() {
           {error && <p className="error solve-error" role="alert">{error}</p>}
           {(busy || progress) && (
             <div className="solve-progress">
-              <progress aria-label="Progress toward exploitability target" value={towardTarget ?? undefined} max={1} />
+              {measurement && <progress aria-label="Progress toward exploitability target" value={towardTarget} max={1} />}
               <p role="status">
-                {progress
-                  ? `Iteration ${progress.iteration} · ${progress.exploitability.toPrecision(4)}% / ${target}% pot`
-                  : 'Solving…'}
+                {progress ? `Iteration ${progress.iteration}` : 'Solving…'}
+                {measurement && ` · ${measurement.value.toPrecision(4)}% / ${target}% pot (Exploitability calculated on i. ${measurement.iteration})`}
                 {status === 'target' && ' · Target reached'}
                 {status === 'stopped' && ' · Stopped'}
                 {status === 'limit' && ' · Iteration limit reached'}

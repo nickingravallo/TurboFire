@@ -72,6 +72,7 @@ inline auto betting_root_key(const GameState& s, std::optional<turbofire::Card> 
 struct Node {
     std::vector<Node> children;
     std::vector<float> regret_sum, strategy_sum;
+    std::size_t regret_iteration = 0;
 };
 
 class SolvePool;
@@ -125,6 +126,7 @@ private:
     unsigned worker_limit;
     double rare_action_cutoff;
     bool tree_warm = false;
+    std::vector<double> positive_regret_discounts{1.0};
     std::mt19937 sampling_random;
     std::unique_ptr<Parallel> parallel;
     std::atomic<Phase> phase{Phase::Starting};

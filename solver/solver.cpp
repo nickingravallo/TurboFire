@@ -134,6 +134,7 @@ std::vector<float> Solver::train(GameState state, std::optional<Card> turn, int 
         action_nodes = 0;
         strategy_bytes = 0;
         root_layout = layout;
+        positive_regret_discounts.resize(1);
         sampling_random.seed(sampling_seed);
     }
     auto reach = ranges;
@@ -144,6 +145,11 @@ std::vector<float> Solver::train(GameState state, std::optional<Card> turn, int 
     std::vector<float> values;
     const auto traversal = sample_chance ? Traversal::Sample : Traversal::Train;
     for (int i = 0; i < iterations; ++i) {
+        // DCFR(3/2, 0, 2). Entry t contains the cumulative positive discount before iteration t.
+        const auto previous = static_cast<double>(positive_regret_discounts.size() - 1);
+        const double power = previous * std::sqrt(previous);
+        positive_regret_discounts.push_back(previous == 0 ? 1.0
+            : positive_regret_discounts.back() * (power / (power + 1.0)));
         values = run_pass(state, P1, reach, turn, traversal);
         run_pass(state, P2, reach, turn, traversal);
     }
@@ -332,19 +338,32 @@ std::vector<float> Solver::solve(GameState state, Node& node, int traverser,
             child_values[a] = std::move(child);
     }
     if (!child_values.empty()) {
+        const auto iteration = positive_regret_discounts.size() - 1;
+        const auto elapsed_iterations = iteration - node.regret_iteration;
+        // The ratio includes iterations skipped by sampling or pruning. Regret matching is
+        // unchanged by a common positive discount, so discount as the regrets are updated.
+        const auto positive_discount = static_cast<float>(positive_regret_discounts[iteration] /
+                                                          positive_regret_discounts[node.regret_iteration]);
+        const float negative_discount = elapsed_iterations == 1 ? 0.5f : std::exp2(-static_cast<float>(elapsed_iterations));
+        const float average_weight = static_cast<float>(double(iteration) * iteration); // Normalized weights are proportional to t².
         for (std::size_t a = 0; a < actions.size(); ++a) {
-            if (!excluded.empty() && excluded[a])
-                continue;
+            const auto& action_values = child_values[a];
             const auto offset = a * legal_count;
             for (std::size_t slot = 0; slot < legal_count; ++slot) {
                 int combo = hands.combos[slot];
-                node.regret_sum[offset + slot] += child_values[a][combo] - values[combo];
+                auto& regret = node.regret_sum[offset + slot];
+                const float delta = action_values.empty() ? 0.0f : action_values[combo] - values[combo];
+                regret = regret * (regret > 0 ? positive_discount : negative_discount) + delta;
             }
+            if (action_values.empty())
+                continue;
             for (std::size_t j = 0; j < in_range.size(); ++j) {
                 int slot = in_range[j];
-                node.strategy_sum[a * in_range.size() + j] += reach[traverser][hands.combos[slot]] * strategy[offset + slot];
+                node.strategy_sum[a * in_range.size() + j] +=
+                    average_weight * reach[traverser][hands.combos[slot]] * strategy[offset + slot];
             }
         }
+        node.regret_iteration = iteration;
     }
     return values;
 }

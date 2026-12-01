@@ -139,6 +139,7 @@ int main(int argc, char** argv) {
                 bool sampling = false;
                 for (int i = 1; i <= iterations; ++i) {
                     solver.train(state, std::nullopt, 1, sampling);
+                    usage.iteration_completed(i);
                     bool stopped = std::filesystem::exists(stop);
                     if (i % check_interval != 0 && i != iterations && !stopped)
                         continue;
