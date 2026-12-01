@@ -339,7 +339,25 @@ main {
 .timeline-street + .timeline-street { padding-top: .65rem; border-top: 1px solid var(--line); }
 .street-nodes { display: grid; gap: .5rem; margin-top: .4rem; }
 .timeline-node > button { width: 100%; margin-bottom: .25rem; text-align: left; }
-.action-rows { display: grid; gap: 1px; }
+.timeline-node > .action-bar { display: flex; align-items: center; justify-content: space-between; gap: .35rem; }
+.action-bar-end {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  color: #62656d;
+  font-size: .75rem;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.action-chevron {
+  width: .38rem;
+  height: .38rem;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-.08rem) rotate(45deg);
+}
+.action-bar[aria-expanded="true"] .action-chevron { transform: translateY(.08rem) rotate(225deg); }
+.action-rows:not([hidden]) { display: grid; gap: 1px; }
 .action-rows button {
   display: flex;
   justify-content: space-between;

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { cardId, cardLabel, extendBranch, handGrid, isCard, playerNames, sessionRequest, streets } from './poker';
 
 const percentage = new Intl.NumberFormat(undefined, {
@@ -74,12 +74,15 @@ export default function Tree({ root, session, board, cutoff }) {
     board: board.slice(0, 3).map(cardId), node: root, choices: [],
   }]);
   const [step, setStep] = useState(0);
+  const [expandedAction, setExpandedAction] = useState(null);
   const [perspective, setPerspective] = useState(null);
   const [selected, setSelected] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const savedBranches = useRef(new Map());
   const timeline = useRef(null);
   const activeStep = useRef(null);
+  const actionRowsId = useId();
   const hiddenStep = branch.findIndex((entry, index) => {
     const action = branch[index - 1]?.node.actions?.find(({ choice }) => choice === entry.choices.at(-1));
     return action && !isVisibleAction(action, cutoff);
@@ -102,7 +105,7 @@ export default function Tree({ root, session, board, cutoff }) {
     const rowBottom = Math.min(row.bottom, row.top + visibleBottom - visibleTop);
     if (row.top < visibleTop) scroller.scrollTop += row.top - visibleTop;
     else if (rowBottom > visibleBottom) scroller.scrollTop += rowBottom - visibleBottom;
-  }, [activeIndex, branch, hiddenStep]);
+  }, [activeIndex, branch, expandedAction, hiddenStep]);
 
   function visit(index) {
     setStep(index);
@@ -110,11 +113,24 @@ export default function Tree({ root, session, board, cutoff }) {
     setError('');
   }
 
+  function replaceBranch(index, nextBranch) {
+    const previous = branch[index + 1];
+    if (previous) savedBranches.current.set(previous.choices.join(','), branch);
+    setBranch(nextBranch);
+    setExpandedAction(null);
+    visit(nextBranch.length - 1);
+  }
+
+  function undoAction(index) {
+    replaceBranch(index, path.slice(0, index + 1));
+  }
+
   async function advance(index, choice) {
-    if (path[index + 1]?.choices.at(-1) === choice) {
-      let next = index + 1;
-      while (path[next].node.kind === 'deal' && path[next + 1]) next += 1;
-      visit(next);
+    const key = [...path[index].choices, choice].join(',');
+    const saved = savedBranches.current.get(key);
+    if (saved) {
+      savedBranches.current.delete(key);
+      replaceBranch(index, saved);
       return;
     }
     setLoading(true);
@@ -122,8 +138,7 @@ export default function Tree({ root, session, board, cutoff }) {
       const preferredRunout = board.slice(3).map((card) => isCard(card) ? cardId(card) : null);
       const nextBranch = await extendBranch(path.slice(0, index + 1), choice,
         (choices) => sessionRequest('node', session, choices), preferredRunout);
-      setBranch(nextBranch);
-      visit(nextBranch.length - 1);
+      replaceBranch(index, nextBranch);
     } catch (problem) {
       setError(problem.message);
     } finally {
@@ -131,23 +146,46 @@ export default function Tree({ root, session, board, cutoff }) {
     }
   }
 
-  function branchRows(entry, index) {
+  function actionRow(entry, index) {
     const previousChoice = path[index + 1]?.choices.at(-1);
-    if (entry.node.kind === 'action') {
-      return (
-        <div className="action-rows">
-          {entry.node.actions.filter((action) => isVisibleAction(action, cutoff)).map((action) => (
+    const chosen = entry.node.actions.find((action) => action.choice === previousChoice);
+    const expanded = !chosen || expandedAction === entry;
+    const optionsId = `${actionRowsId}-${index}`;
+    return (
+      <>
+        <button type="button" className="action-bar" disabled={loading}
+          aria-current={index === activeIndex ? 'step' : undefined}
+          aria-expanded={expanded} aria-controls={optionsId}
+          onClick={() => {
+            if (chosen && expanded) undoAction(index);
+            else {
+              setExpandedAction(chosen ? entry : null);
+              visit(index);
+            }
+          }}>
+          <span>{nodeLabel(entry)}</span>
+          <span className="action-bar-end">
+            {chosen && <span>{actionLabel(chosen)}</span>}
+            <span className="action-chevron" aria-hidden="true" />
+          </span>
+        </button>
+        <div id={optionsId} className="action-rows" hidden={!expanded}>
+          {expanded && entry.node.actions.filter((action) => isVisibleAction(action, cutoff)).map((action) => (
             <button type="button" key={action.choice} disabled={loading}
               className={previousChoice === action.choice ? 'chosen' : 'alternative'}
-              onClick={() => advance(index, action.choice)}>
+              aria-pressed={previousChoice === action.choice}
+              onClick={() => previousChoice === action.choice ? undoAction(index) : advance(index, action.choice)}>
               <span>{actionLabel(action)}</span>
               {action.frequency !== null && <span>{percentage.format(action.frequency)}</span>}
             </button>
           ))}
         </div>
-      );
-    }
-    if (entry.node.kind !== 'deal') return null;
+      </>
+    );
+  }
+
+  function dealOptions(entry, index) {
+    const previousChoice = path[index + 1]?.choices.at(-1);
     const cards = [...entry.node.cards].sort((a, b) => a - b);
     if (cards.length === 1) {
       return <div className="fixed-deal chosen">{cardLabel(cards[0])}</div>;
@@ -182,11 +220,15 @@ export default function Tree({ root, session, board, cutoff }) {
               <div className="street-nodes">
                 {entries.map(({ entry, index }) => (
                   <div className="timeline-node" key={index} ref={index === activeIndex ? activeStep : undefined}>
-                    <button type="button" aria-current={index === activeIndex ? 'step' : undefined}
-                      disabled={loading} onClick={() => visit(index)}>
-                      {nodeLabel(entry)}
-                    </button>
-                    {branchRows(entry, index)}
+                    {entry.node.kind === 'action' ? actionRow(entry, index) : (
+                      <>
+                        <button type="button" aria-current={index === activeIndex ? 'step' : undefined}
+                          disabled={loading} onClick={() => visit(index)}>
+                          {nodeLabel(entry)}
+                        </button>
+                        {entry.node.kind === 'deal' && dealOptions(entry, index)}
+                      </>
+                    )}
                   </div>
                 ))}
               </div>
