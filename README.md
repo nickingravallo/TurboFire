@@ -1,14 +1,14 @@
 # TurboFire
 
-<p align="center">
-  <img src="web/public/images/turbofire.png" alt="TurboFire logo" width="180">
-</p>
-
 A game theory optimal poker solver. MacOS only (for now)
 
 [cppsolver/](cppsolver/) is a handwritten skeleton of the algorithm used for learning.
 
 The rest of the solver is a work-in-progress product.
+
+<p align="center">
+  <img src="web/public/images/turbofire.png" alt="TurboFire logo" width="180">
+</p>
 
 ## References
 
