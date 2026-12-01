@@ -142,9 +142,21 @@ static void check_parallel_traversal(const std::array<turbofire::Card, 3>& flop,
     Solver rare_serial(flop, hero, villain, true, config, 1, 0.4);
     Solver rare_parallel(flop, hero, villain, true, config, 4, 0.4);
     if (rare_serial.train(state, std::nullopt, 3) != rare_parallel.train(state, std::nullopt, 3))
-        throw std::runtime_error("Rare-action draws differ between serial and parallel training");
-    Solver full_training(flop, hero, villain, true, config, 1);
+        throw std::runtime_error("Rare-action pruning differs between serial and parallel training");
+    Solver full_training(flop, hero, villain, true, config, 4);
     full_training.train(state, std::nullopt, 3);
+    const auto training_jobs = [](const Solver& solver) {
+        std::ostringstream out;
+        solver.write_activity(out, false);
+        const auto activity = out.str();
+        const std::string field = "\"jobs\":";
+        const auto offset = activity.find(field);
+        if (offset == std::string::npos)
+            throw std::runtime_error("Expected worker activity to include the job count");
+        return std::stoull(activity.substr(offset + field.size()));
+    };
+    if (training_jobs(rare_parallel) >= training_jobs(full_training))
+        throw std::runtime_error("Rare branches still scheduled training jobs");
     if (rare_serial.train(state, std::nullopt, 2) == full_training.train(state, std::nullopt, 2))
         throw std::runtime_error("Rare-action cutoff did not change training");
     rare_parallel.train(state, std::nullopt, 2);

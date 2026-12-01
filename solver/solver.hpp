@@ -126,7 +126,6 @@ private:
     double rare_action_cutoff;
     bool tree_warm = false;
     std::mt19937 sampling_random;
-    std::mt19937 rare_action_random;
     std::unique_ptr<Parallel> parallel;
     std::atomic<Phase> phase{Phase::Starting};
     std::shared_ptr<const SolvePool> observed_pool;
@@ -136,20 +135,24 @@ private:
                                  std::optional<turbofire::Card> turn, Traversal traversal);
     std::vector<float> solve(GameState state, Node& node, int traverser,
                              const Reach& reach, std::optional<turbofire::Card> turn,
-                             Traversal traversal, Pass pass = Pass::Serial,
-                             std::minstd_rand* rare_draw = nullptr);
+                             Traversal traversal, Pass pass = Pass::Serial);
     std::vector<float> chance(GameState state, Node& node, int traverser,
                               const Reach& reach, std::optional<turbofire::Card> turn,
-                              Traversal traversal, Pass pass, std::minstd_rand* rare_draw);
+                              Traversal traversal, Pass pass);
     DealMass joint_deal_mass(const Reach& reach) const;
     void deal_reach(Reach& next, const Reach& reach, std::uint64_t board, double denominator) const;
     std::vector<float> terminal(GameState state, int traverser, const std::vector<float>& opponent, bool warm);
     const std::vector<std::pair<int,int>>& showdown_order(std::uint64_t board);
     std::vector<float> average_strategy(const Node& node, const BoardHands& hands,
                                         int player, std::size_t actions) const;
+    std::vector<bool> excluded_actions(const Node& node, const BoardHands& hands, int player,
+                                       const std::vector<float>& reach, std::size_t actions) const;
+    static void restrict_strategy(std::vector<float>& strategy, std::size_t combos,
+                                  const std::vector<bool>& excluded);
     bool is_chance(const GameState& state) const;
     void write_node(std::ostream& out, GameState state, const Node& node,
                     std::optional<turbofire::Card> turn);
     static GameState next_state(GameState prev, BettingAction action);
-    static std::vector<float> get_strategy(std::size_t legal_actions, std::size_t num_combos, const std::vector<float>& regret);
+    static std::vector<float> get_strategy(std::size_t legal_actions, std::size_t num_combos,
+                                           const std::vector<float>& regret, const std::vector<bool>& excluded);
 };

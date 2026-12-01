@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { cardAlreadyUsed, cardCode, cardId, cardLabel, getSolveRequest, isCard, normalizeCard, playerNames, players, randomBoard, sessionRequest, streets, suits } from './poker';
+import { cardAlreadyUsed, cardCode, cardId, cardLabel, defaultExploitabilityCheckInterval, getSolveRequest, isCard, normalizeCard, playerNames, players, randomBoard, sessionRequest, streets, suits } from './poker';
 import Ranges from './Ranges';
 import Tree from './Tree';
 import { readSettings, saveSettings } from './settings';
@@ -146,16 +146,18 @@ function SolverUsage({ usage }) {
   );
 }
 
-function SidebarSetting({ id, label, value, onChange, disabled, max, children }) {
+function SidebarSetting({ id, label, value, onChange, disabled, min = 0, max, step = 'any', placeholder = 'Off', children }) {
   return (
     <div className="sidebar-setting">
       <label htmlFor={id}>{label}</label>
-      <input id={id} type="number" min="0" max={max} step="any" placeholder="Off" disabled={disabled}
+      <input id={id} type="number" min={min} max={max} step={step} placeholder={placeholder} disabled={disabled}
         value={value} onChange={(event) => onChange(event.target.value)} />
-      <details>
-        <summary aria-label={`About ${label}`}>i</summary>
-        <p>{children}</p>
-      </details>
+      {children && (
+        <details>
+          <summary aria-label={`About ${label}`}>i</summary>
+          <p>{children}</p>
+        </details>
+      )}
     </div>
   );
 }
@@ -172,6 +174,7 @@ function App() {
   const [target, setTarget] = useState(settings.target);
   const [samplingThreshold, setSamplingThreshold] = useState(settings.samplingThreshold);
   const [rareActionCutoff, setRareActionCutoff] = useState(settings.rareActionCutoff);
+  const [exploitabilityCheckInterval, setExploitabilityCheckInterval] = useState(settings.exploitabilityCheckInterval);
   const [usage, setUsage] = useState(null);
   const [progress, setProgress] = useState(null);
   const [session, setSession] = useState(null);
@@ -191,8 +194,8 @@ function App() {
   }, [menu]);
 
   useEffect(() => {
-    saveSettings({ board, ranges, bets, raise, target, samplingThreshold, rareActionCutoff });
-  }, [board, ranges, bets, raise, target, samplingThreshold, rareActionCutoff]);
+    saveSettings({ board, ranges, bets, raise, target, samplingThreshold, rareActionCutoff, exploitabilityCheckInterval });
+  }, [board, ranges, bets, raise, target, samplingThreshold, rareActionCutoff, exploitabilityCheckInterval]);
 
   function resetResult() {
     revision.current += 1;
@@ -209,7 +212,8 @@ function App() {
     resetResult();
     const submitted = revision.current;
     try {
-      const request = getSolveRequest(board, ranges, bets, raise, target, samplingThreshold, rareActionCutoff);
+      const request = getSolveRequest(board, ranges, bets, raise, target,
+        samplingThreshold, rareActionCutoff, exploitabilityCheckInterval);
       setSession(null);
       setStopping(false);
       setBusy(true);
@@ -300,17 +304,19 @@ function App() {
         <h2>Settings</h2>
         <SidebarSetting id="sampling-threshold" label="Sampling threshold (% pot)" disabled={busy}
           value={samplingThreshold} onChange={setSamplingThreshold}>
-          At or below this exploitability, the solver samples later-street branches. More likely betting lines and cards are drawn more often, and rare branches can still be drawn.
-          The solver checks exact exploitability every four iterations during sampling. Leave blank to turn sampling off.
+          At or below this exploitability, the solver samples later-street card groups. Groups with more reach are drawn more often.
+          Leave blank to turn sampling off.
         </SidebarSetting>
         <SidebarSetting id="rare-action-cutoff" label="Rare action cutoff (%)" max="100" disabled={busy}
           value={rareActionCutoff} onChange={setRareActionCutoff}>
-          When a hero or villain action stays below this frequency, the solver trains its flop or turn continuation less often.
-          Normal training resumes as its frequency rises. Leave blank or enter 0 to turn this off.
+          Betting actions below this frequency are skipped in training and hidden in the tree. Leave blank or enter 0 to turn this off.
         </SidebarSetting>
+        <SidebarSetting id="exploitability-check-interval" label="Exploitability check interval (iterations)"
+          min={1} step={1} placeholder={defaultExploitabilityCheckInterval} disabled={busy}
+          value={exploitabilityCheckInterval} onChange={setExploitabilityCheckInterval} />
       </aside>
 
-      <main inert={menu}>
+      <main className={tab === 'Solver' ? 'solver-layout' : undefined} inert={menu}>
         <nav className="tabs" aria-label="Main">
           {tabs.map((name) => (
             <button type="button" key={name} aria-current={tab === name ? 'page' : undefined}
@@ -353,7 +359,7 @@ function App() {
               <p role="status">
                 {progress
                   ? `Iteration ${progress.iteration} · ${progress.exploitability.toPrecision(4)}% / ${target}% pot`
-                  : 'Building the flop tree…'}
+                  : 'Solving…'}
                 {status === 'target' && ' · Target reached'}
                 {status === 'stopped' && ' · Stopped'}
                 {status === 'limit' && ' · Iteration limit reached'}

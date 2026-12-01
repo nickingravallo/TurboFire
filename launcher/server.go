@@ -30,12 +30,13 @@ var cardBoard = regexp.MustCompile(`^([2-9TJQKA][shdc]){3,5}$`)
 const ranks = "AKQJT98765432"
 
 type request struct {
-	Board             string   `json:"board"`
-	Target            float64  `json:"target"`
-	Iterations        int      `json:"iterations"`
-	SamplingThreshold *float64 `json:"samplingThreshold"`
-	RareActionCutoff  *float64 `json:"rareActionCutoff"`
-	Setup             struct {
+	Board                       string   `json:"board"`
+	Target                      float64  `json:"target"`
+	Iterations                  int      `json:"iterations"`
+	SamplingThreshold           *float64 `json:"samplingThreshold"`
+	RareActionCutoff            *float64 `json:"rareActionCutoff"`
+	ExploitabilityCheckInterval *uint64  `json:"exploitabilityCheckInterval"`
+	Setup                       struct {
 		Ranges map[string]map[string]float64 `json:"ranges"`
 		Bets   map[string][]float64          `json:"bets"`
 		Raise  *float64                      `json:"raise"`
@@ -109,6 +110,9 @@ func (r request) options() ([]string, []string, error) {
 	if r.RareActionCutoff != nil && (*r.RareActionCutoff < 0 || *r.RareActionCutoff > 100) {
 		return nil, nil, fmt.Errorf("Enter a rare action cutoff between 0 and 100")
 	}
+	if r.ExploitabilityCheckInterval != nil && *r.ExploitabilityCheckInterval == 0 {
+		return nil, nil, fmt.Errorf("Enter a positive whole number for the exploitability check interval")
+	}
 	seen := make(map[string]bool)
 	for i := 0; i < len(r.Board); i += 2 {
 		card := r.Board[i : i+2]
@@ -180,14 +184,16 @@ func (s *server) start(req request, files, sizes []string) (*worker, error) {
 	}
 	args = append(args, sizes...)
 	args = append(args, number(req.Target), filepath.Join(dir, "stop"))
+	var samplingThreshold, rareActionCutoff string
 	if req.SamplingThreshold != nil {
-		args = append(args, number(*req.SamplingThreshold))
+		samplingThreshold = number(*req.SamplingThreshold)
 	}
 	if req.RareActionCutoff != nil {
-		if req.SamplingThreshold == nil {
-			args = append(args, "")
-		}
-		args = append(args, number(*req.RareActionCutoff))
+		rareActionCutoff = number(*req.RareActionCutoff)
+	}
+	args = append(args, samplingThreshold, rareActionCutoff)
+	if req.ExploitabilityCheckInterval != nil {
+		args = append(args, strconv.FormatUint(*req.ExploitabilityCheckInterval, 10))
 	}
 	cmd := exec.Command(s.executable, args...)
 	cmd.Stderr = os.Stderr

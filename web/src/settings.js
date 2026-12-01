@@ -1,6 +1,6 @@
 import exampleHero from '../../ranges/hu_bb_vs_sb/bb_3bet.csv?raw';
 import exampleVillain from '../../ranges/hu_bb_vs_sb/sb_call_3bet.csv?raw';
-import { handGrid, isCard, parseRange, players } from './poker';
+import { defaultExploitabilityCheckInterval, handGrid, isCard, parseRange, players } from './poker';
 
 const storageKey = 'turbofire.settings.v1';
 const handClasses = new Set(handGrid.flat());
@@ -31,6 +31,7 @@ export function readSettings() {
     target: '0.25',
     samplingThreshold: '16',
     rareActionCutoff: '2',
+    exploitabilityCheckInterval: String(defaultExploitabilityCheckInterval),
   };
   if (!saved) return settings;
 
@@ -63,6 +64,10 @@ export function readSettings() {
   if (saved.rareActionCutoff === '' || (numericInput(saved.rareActionCutoff)
       && Number(saved.rareActionCutoff) >= 0 && Number(saved.rareActionCutoff) <= 100)) {
     settings.rareActionCutoff = saved.rareActionCutoff;
+  }
+  const checkInterval = saved.exploitabilityCheckInterval;
+  if (typeof checkInterval === 'string' && Number.isSafeInteger(Number(checkInterval)) && Number(checkInterval) >= 1) {
+    settings.exploitabilityCheckInterval = checkInterval;
   }
   return settings;
 }

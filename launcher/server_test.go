@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -47,7 +48,8 @@ const solveWithRunout = `{"board":"2s7sJsAsKh","target":0,"iterations":2,"setup"
 func TestEnteredRunoutKeepsAllFutureDeals(t *testing.T) {
 	t.Setenv("TURBOFIRE_THREADS", "4")
 	s := testServer(t)
-	stream := call(t, s.train, solveWithRunout)
+	input := strings.Replace(solveWithRunout, `"iterations":2`, `"iterations":2,"exploitabilityCheckInterval":1`, 1)
+	stream := call(t, s.train, input)
 	lines := strings.Split(strings.TrimSpace(stream.Body.String()), "\n")
 	type updateMessage struct {
 		Iteration      int
@@ -206,32 +208,45 @@ func TestStopKeepsTrainedTree(t *testing.T) {
 	call(t, func(w http.ResponseWriter, r *http.Request) { s.sessionRequest(w, r, false) }, `{"session":1,"path":[]}`)
 }
 
-func TestSamplingThresholdChangesCheckCadence(t *testing.T) {
+func TestExploitabilityCheckInterval(t *testing.T) {
 	t.Setenv("TURBOFIRE_THREADS", "4")
-	s := testServer(t)
-	input := `{"board":"2s7sJs","target":0,"iterations":6,"samplingThreshold":1000,"setup":{
+	const setup = `"setup":{
 		"ranges":{"hero":{"AA":1},"villain":{"KK":1}},
 		"bets":{"hero":[2],"villain":[2]},"raise":null}}`
-	stream := call(t, s.train, input)
-	var measured []int
-	var final string
-	for _, line := range strings.Split(strings.TrimSpace(stream.Body.String()), "\n") {
-		var update struct {
-			Iteration int
-			Status    string
-		}
-		if err := json.Unmarshal([]byte(line), &update); err != nil {
-			t.Fatal(err)
-		}
-		if update.Iteration > 0 {
-			measured = append(measured, update.Iteration)
-			final = update.Status
-		}
+	for _, tc := range []struct {
+		name   string
+		params string
+		checks []int
+		status string
+	}{
+		{"default", `"iterations":11,`, []int{10, 11}, "limit"},
+		{"custom with sampling", `"iterations":8,"samplingThreshold":1000,"exploitabilityCheckInterval":3,`, []int{3, 6, 8}, "limit"},
+		{"target reached", `"iterations":8,"target":1000,"exploitabilityCheckInterval":3,`, []int{3}, "target"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := testServer(t)
+			stream := call(t, s.train, `{"board":"2s7sJs",`+tc.params+setup)
+			var checks []int
+			var final string
+			for _, line := range strings.Split(strings.TrimSpace(stream.Body.String()), "\n") {
+				var update struct {
+					Iteration int
+					Status    string
+				}
+				if err := json.Unmarshal([]byte(line), &update); err != nil {
+					t.Fatal(err)
+				}
+				if update.Iteration > 0 {
+					checks = append(checks, update.Iteration)
+					final = update.Status
+				}
+			}
+			if !reflect.DeepEqual(checks, tc.checks) || final != tc.status {
+				t.Fatalf("Expected checks at %v and status %q, got: %s", tc.checks, tc.status, stream.Body.String())
+			}
+			call(t, func(w http.ResponseWriter, r *http.Request) { s.sessionRequest(w, r, false) }, `{"session":1,"path":[]}`)
+		})
 	}
-	if len(measured) != 3 || measured[0] != 1 || measured[1] != 5 || measured[2] != 6 || final != "limit" {
-		t.Fatalf("Expected an exact initial, periodic, and final check: %s", stream.Body.String())
-	}
-	call(t, func(w http.ResponseWriter, r *http.Request) { s.sessionRequest(w, r, false) }, `{"session":1,"path":[]}`)
 }
 
 func TestRareActionCutoffKeepsCallRunouts(t *testing.T) {
@@ -272,5 +287,56 @@ func TestRareActionCutoffKeepsCallRunouts(t *testing.T) {
 		if len(before) < 2 || math.Abs(call.Ranges[example.player][example.hand][0]-before[0]*before[1]) > 1e-7 {
 			t.Fatalf("Expected the call range to preserve combo weights for player %d", example.player)
 		}
+	}
+}
+
+func TestRareActionCutoffRemovesBelowThresholdBranches(t *testing.T) {
+	t.Setenv("TURBOFIRE_THREADS", "4")
+	const setup = `"board":"6cJd7s","target":0,"iterations":26,"setup":{
+		"ranges":{"hero":{"AA":1},"villain":{"KK":1}},
+		"bets":{"hero":[2],"villain":[2]},"raise":null}}`
+	type node struct {
+		Kind    string
+		Error   string
+		Cards   []int
+		Actions []struct {
+			Choice    int
+			Label     string
+			Frequency float64
+		}
+	}
+	for _, cutoff := range []string{"0", "2"} {
+		t.Run(cutoff, func(t *testing.T) {
+			s := testServer(t)
+			call(t, s.train, `{"rareActionCutoff":`+cutoff+`,`+setup)
+			view := func(path string) node {
+				t.Helper()
+				var result node
+				res := call(t, func(w http.ResponseWriter, r *http.Request) { s.sessionRequest(w, r, false) },
+					`{"session":1,"path":[`+path+`]}`)
+				if err := json.Unmarshal(res.Body.Bytes(), &result); err != nil {
+					t.Fatal(err)
+				}
+				return result
+			}
+			afterBet := view("1")
+			if cutoff == "0" {
+				if len(afterBet.Actions) != 2 || afterBet.Actions[0].Label != "Call" ||
+					afterBet.Actions[0].Frequency <= 0 || afterBet.Actions[0].Frequency >= .02 || view("1,0").Kind != "deal" {
+					t.Fatalf("Expected a below-2%% call and its runouts with the cutoff off: %+v", afterBet)
+				}
+				return
+			}
+			if len(afterBet.Actions) != 1 || afterBet.Actions[0].Label != "Fold" ||
+				afterBet.Actions[0].Choice != 1 || afterBet.Actions[0].Frequency != 1 || view("1,1").Kind != "fold" {
+				t.Fatalf("Expected only the retained fold with its original choice: %+v", afterBet)
+			}
+			if view("1,0").Error == "" || view("1,0,0").Error == "" {
+				t.Fatal("The pruned call or its runout is still accessible")
+			}
+			if call := view("0,1,0"); call.Kind != "deal" || len(call.Cards) != 49 {
+				t.Fatal("The retained call lost its legal runouts")
+			}
+		})
 	}
 }

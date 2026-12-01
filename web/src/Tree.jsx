@@ -81,12 +81,16 @@ export default function Tree({ root, session, board }) {
 
   useEffect(() => {
     const scroller = timeline.current;
-    const button = activeStep.current;
-    if (!scroller || !button) return;
-    const row = button.getBoundingClientRect();
+    const activeNode = activeStep.current;
+    if (!scroller || !activeNode) return;
+    const row = activeNode.getBoundingClientRect();
     const viewport = scroller.getBoundingClientRect();
-    if (row.right > viewport.right) scroller.scrollLeft += row.right - viewport.right + 8;
-    else if (row.left < viewport.left) scroller.scrollLeft += row.left - viewport.left - 8;
+    const inset = 8;
+    const visibleTop = viewport.top + inset;
+    const visibleBottom = viewport.top + scroller.clientHeight - inset;
+    const rowBottom = Math.min(row.bottom, row.top + visibleBottom - visibleTop);
+    if (row.top < visibleTop) scroller.scrollTop += row.top - visibleTop;
+    else if (rowBottom > visibleBottom) scroller.scrollTop += rowBottom - visibleBottom;
   }, [step, path]);
 
   function visit(index) {
@@ -121,10 +125,10 @@ export default function Tree({ root, session, board }) {
     if (entry.node.kind === 'action') {
       return (
         <div className="action-rows">
-          {entry.node.actions.map((action, choice) => (
-            <button type="button" key={choice} disabled={loading}
-              className={previousChoice === choice ? 'chosen' : 'alternative'}
-              onClick={() => advance(index, choice)}>
+          {entry.node.actions.map((action) => (
+            <button type="button" key={action.choice} disabled={loading}
+              className={previousChoice === action.choice ? 'chosen' : 'alternative'}
+              onClick={() => advance(index, action.choice)}>
               <span>{actionLabel(action)}</span>
               {action.frequency !== null && <span>{percentage.format(action.frequency)}</span>}
             </button>
@@ -156,7 +160,7 @@ export default function Tree({ root, session, board }) {
 
   return (
     <section className="tree" aria-label="Solve result">
-      <nav ref={timeline} className="timeline street-timeline" aria-label="Action timeline" aria-busy={loading}>
+      <nav ref={timeline} className="timeline" aria-label="Action timeline" aria-busy={loading} tabIndex={0}>
         {streets.map((street, streetIndex) => {
           const entries = path.map((entry, index) => ({ entry, index }))
             .filter(({ entry }) => entry.board.length === streetIndex + 3);
@@ -179,21 +183,23 @@ export default function Tree({ root, session, board }) {
           );
         })}
       </nav>
-      {error && <p className="error" role="alert">{error}</p>}
-      <div className="node-summary" aria-live="polite">
-        <h2>{nodeLabel(current)}</h2>
-        <p className="node-board">{current.board.map(cardLabel).join(' ')}</p>
-        <p className="pot">Pot {node.pot}</p>
+      <div className="node-range">
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="node-summary" aria-live="polite">
+          <h2>{nodeLabel(current)}</h2>
+          <p className="node-board">{current.board.map(cardLabel).join(' ')}</p>
+          <p className="pot">Pot {node.pot}</p>
+        </div>
+        <div className="perspective" aria-label="Range perspective">
+          {playerNames.map((name, index) => (
+            <button type="button" key={name} aria-pressed={index === player}
+              onClick={() => { setPerspective(index); setSelected(null); }}>
+              {name}
+            </button>
+          ))}
+        </div>
+        <RangeView node={node} player={player} selected={selected} onSelect={setSelected} />
       </div>
-      <div className="perspective" aria-label="Range perspective">
-        {playerNames.map((name, index) => (
-          <button type="button" key={name} aria-pressed={index === player}
-            onClick={() => { setPerspective(index); setSelected(null); }}>
-            {name}
-          </button>
-        ))}
-      </div>
-      <RangeView node={node} player={player} selected={selected} onSelect={setSelected} />
     </section>
   );
 }
