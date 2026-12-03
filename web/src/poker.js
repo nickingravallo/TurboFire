@@ -98,7 +98,7 @@ export async function extendBranch(path, choice, loadNode, preferredRunout = [])
   }
 }
 
-export const defaultExploitabilityCheckInterval = 10;
+export const defaultExploitabilityCheckInterval = 3;
 
 export function getSolveRequest(board, ranges, betInputs, raiseInput, targetInput,
   checkIntervalInput = '') {

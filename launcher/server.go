@@ -41,14 +41,15 @@ type request struct {
 }
 
 type worker struct {
-	id      uint64
-	dir     string
-	cmd     *exec.Cmd
-	input   io.WriteCloser
-	output  *bufio.Reader
-	ready   bool
-	paused  bool
-	cleanup sync.Once
+	id        uint64
+	dir       string
+	cmd       *exec.Cmd
+	input     io.WriteCloser
+	output    *bufio.Reader
+	ready     bool
+	paused    bool
+	resumable bool
+	cleanup   sync.Once
 }
 
 func (w *worker) close() {
@@ -250,6 +251,48 @@ func (s *server) train(w http.ResponseWriter, r *http.Request) {
 	s.active = session
 	s.mu.Unlock()
 
+	s.stream(w, r, session)
+}
+
+func (s *server) continueSolve(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, 405, "Use POST")
+		return
+	}
+	var request struct {
+		Session uint64 `json:"session"`
+	}
+	if err := decode(w, r, &request); err != nil {
+		writeError(w, 400, "Invalid solve session")
+		return
+	}
+	s.mu.Lock()
+	session := s.active
+	if session == nil || session.id != request.Session || !session.ready || !session.resumable {
+		s.mu.Unlock()
+		writeError(w, 409, "There is no finished solve to resume")
+		return
+	}
+	if err := os.Remove(filepath.Join(session.dir, "stop")); err != nil && !os.IsNotExist(err) {
+		s.mu.Unlock()
+		writeError(w, 500, "Could not resume the solver")
+		return
+	}
+	if _, err := fmt.Fprintln(session.input, "continue"); err != nil {
+		session.close()
+		s.active = nil
+		s.mu.Unlock()
+		writeError(w, 500, "Could not resume the solver")
+		return
+	}
+	session.ready = false
+	session.resumable = false
+	s.mu.Unlock()
+
+	s.stream(w, r, session)
+}
+
+func (s *server) stream(w http.ResponseWriter, r *http.Request, session *worker) {
 	w.Header().Set("Content-Type", "application/x-ndjson")
 	w.Header().Set("Cache-Control", "no-store")
 	flush := w.(http.Flusher)
@@ -268,16 +311,19 @@ func (s *server) train(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 	var final []byte
+	var resumable bool
 	for {
 		line, err := session.output.ReadBytes('\n')
 		if err != nil {
 			break
 		}
 		var progress struct {
-			Status string `json:"status"`
+			Status    string `json:"status"`
+			Resumable bool   `json:"resumable"`
 		}
 		if err := json.Unmarshal(line, &progress); err != nil || progress.Status != "training" {
 			final = line
+			resumable = progress.Resumable
 			break
 		}
 		w.Write(line)
@@ -296,6 +342,7 @@ func (s *server) train(w http.ResponseWriter, r *http.Request) {
 			final = nil
 		} else {
 			session.ready = true
+			session.resumable = resumable
 		}
 	}
 	s.mu.Unlock()
@@ -412,6 +459,7 @@ func run(port int) error {
 	s := &server{executable: executable}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/train", s.train)
+	mux.HandleFunc("/api/continue", s.continueSolve)
 	for _, action := range []string{"node", "pause", "resume", "cancel", "stop"} {
 		action := action
 		mux.HandleFunc("/api/"+action, func(w http.ResponseWriter, r *http.Request) { s.sessionRequest(w, r, action) })

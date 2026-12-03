@@ -113,7 +113,7 @@ int main(int argc, char** argv) {
         if (worker) {
             double target = std::stod(argv[10]);
             const std::filesystem::path stop = argv[11];
-            std::uint64_t check_interval = 10;
+            std::uint64_t check_interval = 3;
             if (argc == 13) {
                 const std::string_view arg(argv[12]);
                 const auto end = arg.data() + arg.size();
@@ -121,25 +121,36 @@ int main(int argc, char** argv) {
                 if (parsed.ec != std::errc{} || parsed.ptr != end || check_interval == 0)
                     throw std::invalid_argument("Expected a positive exploitability check interval");
             }
-            {
+            int iteration = 0;
+            auto train = [&] {
                 SolveUsage usage(solver);
-                for (int i = 1; i <= iterations; ++i) {
+                while (iteration < iterations) {
+                    ++iteration;
                     solver.train(state, std::nullopt, 1);
-                    usage.iteration_completed(i);
+                    usage.iteration_completed(iteration);
                     bool stopped = std::filesystem::exists(stop);
-                    if (i != 1 && i % check_interval != 0 && i != iterations && !stopped)
+                    if (iteration != 1 && iteration % check_interval != 0 && iteration != iterations && !stopped)
                         continue;
                     const double exploit = 100.0 * solver.exploitability(state, mass) / state.pot;
                     stopped = stopped || std::filesystem::exists(stop);
-                    const char* status = stopped ? "stopped" : exploit <= target ? "target"
-                        : i == iterations ? "limit" : "training";
-                    const bool done = stopped || exploit <= target || i == iterations;
-                    usage.progress(i, exploit, status, done);
+                    const bool reached_target = exploit <= target;
+                    const bool at_limit = iteration == iterations;
+                    const char* status = stopped ? "stopped" : reached_target ? "target"
+                        : at_limit ? "limit" : "training";
+                    const bool done = stopped || reached_target || at_limit;
+                    const bool resumable = stopped && !reached_target && !at_limit;
+                    usage.progress(iteration, exploit, status, done, resumable);
                     if (done)
-                        break;
+                        return resumable;
                 }
-            }
+                return false;
+            };
+            bool resumable = train();
             for (std::string line; std::getline(std::cin, line);) {
+                if (line == "continue" && resumable) {
+                    resumable = train();
+                    continue;
+                }
                 try {
                     std::istringstream input(line);
                     std::vector<int> path;

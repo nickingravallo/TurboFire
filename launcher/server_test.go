@@ -187,8 +187,13 @@ func (w stopOnFlush) Flush() {
 	}
 }
 
-func TestStopKeepsTrainedTree(t *testing.T) {
+func TestFinishAndResumeKeepsTrainedTree(t *testing.T) {
+	t.Setenv("TURBOFIRE_THREADS", "1")
 	s := testServer(t)
+	const input = `{"board":"2s7sJs","target":0,"iterations":4,"setup":{
+		"ranges":{"hero":{"AA":1},"villain":{"KK":1}},
+		"bets":{"hero":[2],"villain":[2]},"raise":null}}`
+	const session = `{"session":1}`
 	response := httptest.NewRecorder()
 	stopped := false
 	w := stopOnFlush{response, func() {
@@ -196,16 +201,44 @@ func TestStopKeepsTrainedTree(t *testing.T) {
 			return
 		}
 		stopped = true
-		stop := call(t, func(w http.ResponseWriter, r *http.Request) { s.sessionRequest(w, r, "stop") }, `{"session":1}`)
+		pause := call(t, func(w http.ResponseWriter, r *http.Request) { s.sessionRequest(w, r, "pause") }, session)
+		if strings.TrimSpace(pause.Body.String()) != `{"paused":true}` {
+			t.Fatal("Could not pause before finishing")
+		}
+		stop := call(t, func(w http.ResponseWriter, r *http.Request) { s.sessionRequest(w, r, "stop") }, session)
 		if stop.Code != 204 {
 			t.Fatal("Stop was rejected")
 		}
 	}}
-	s.train(w, httptest.NewRequest(http.MethodPost, "/api/train", strings.NewReader(solveWithRunout)))
-	if !strings.Contains(response.Body.String(), `"status":"stopped"`) {
-		t.Fatalf("Expected a completed iteration after stopping: %s", response.Body.String())
+	s.train(w, httptest.NewRequest(http.MethodPost, "/api/train", strings.NewReader(input)))
+	if !strings.Contains(response.Body.String(), `"status":"stopped","iteration":1`) ||
+		!strings.Contains(response.Body.String(), `"resumable":true`) {
+		t.Fatalf("Expected a resumable solve after one iteration: %s", response.Body.String())
 	}
-	call(t, func(w http.ResponseWriter, r *http.Request) { s.sessionRequest(w, r, "node") }, `{"session":1,"path":[]}`)
+	node := func(s *server) string {
+		t.Helper()
+		return call(t, func(w http.ResponseWriter, r *http.Request) { s.sessionRequest(w, r, "node") }, session).Body.String()
+	}
+	partial := node(s)
+	resumed := call(t, s.continueSolve, session).Body.String()
+	if !strings.HasPrefix(resumed, "{\"session\":1}\n{\"status\":\"training\",\"iteration\":2}") ||
+		!strings.Contains(resumed, `"status":"limit","iteration":4`) {
+		t.Fatalf("Expected the same session to continue through iteration four: %s", resumed)
+	}
+	completed := node(s)
+	if completed == partial {
+		t.Fatal("Resuming did not update the solution")
+	}
+	uninterrupted := testServer(t)
+	call(t, uninterrupted.train, input)
+	if completed != node(uninterrupted) {
+		t.Fatal("Resuming produced a different solution from uninterrupted training")
+	}
+	finished := httptest.NewRecorder()
+	s.continueSolve(finished, httptest.NewRequest(http.MethodPost, "/api/continue", strings.NewReader(session)))
+	if finished.Code != http.StatusConflict {
+		t.Fatalf("An exhausted solve accepted another resume: HTTP %d", finished.Code)
+	}
 }
 
 func TestPauseResumeAndRestartSolve(t *testing.T) {
@@ -262,8 +295,8 @@ func TestExploitabilityCheckInterval(t *testing.T) {
 		checks []int
 		status string
 	}{
-		{"default", `"iterations":11,`, []int{1, 10, 11}, "limit"},
-		{"custom", `"iterations":8,"exploitabilityCheckInterval":3,`, []int{1, 3, 6, 8}, "limit"},
+		{"default", `"iterations":8,`, []int{1, 3, 6, 8}, "limit"},
+		{"custom", `"iterations":10,"exploitabilityCheckInterval":4,`, []int{1, 4, 8, 10}, "limit"},
 		{"target reached", `"iterations":8,"target":1000,"exploitabilityCheckInterval":3,`, []int{1}, "target"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
