@@ -88,29 +88,21 @@ function Actions({ bets, raise, onBetChange, onRaiseChange }) {
   );
 }
 
-function SolverUsage({ usage, label, finished }) {
-  const activity = finished ? usage?.activity : null;
+function SolverUsage({ usage, label, paused }) {
+  const activity = usage?.activity;
   const pool = activity?.pool;
   const workers = pool?.workers ?? [{ job: 0 }];
 
-  if (finished && !activity) return null;
-
-  const totals = (
-    <span className="usage-totals">
+  return (
+    <details className="solver-usage">
+      <summary>{label}</summary>
+      <div className="usage-details">
+        <div className="usage-totals">
           <span title="100% is one CPU core">
             CPU {usage?.cpuPercent == null ? '–' : `${usage.cpuPercent.toFixed(0)}%`}
           </span>
           <span>RAM {usage?.ramBytes == null ? '–' : `${(usage.ramBytes / 1048576).toFixed(0)} MiB`}</span>
-        </span>
-  );
-
-  return (
-    <details className="solver-usage">
-      <summary aria-label={finished ? 'Solver usage' : `${label}, solver usage`}>
-        {finished ? 'Solver threads' : label}
-      </summary>
-      <div className="usage-details">
-        {!finished && totals}
+        </div>
         {pool && <p>{pool.completed}/{pool.jobs} subtree jobs completed</p>}
         {activity && (
           <table aria-label="Solver threads">
@@ -120,9 +112,11 @@ function SolverUsage({ usage, label, finished }) {
             <tbody>
               {workers.map((worker, i) => {
                 const thread = i === 0 ? 'Main worker' : `Pool worker ${i}`;
+                const running = worker.job > 0 || (i === 0 && pool?.state !== 'running');
+                const status = running ? (paused ? 'Paused' : 'Running') : 'Idle';
                 return (
                   <tr key={thread}>
-                    <th scope="row">{thread}</th><td>Idle</td>{pool && <td>{worker.completed}</td>}
+                    <th scope="row">{thread}</th><td>{status}</td>{pool && <td>{worker.completed}</td>}
                   </tr>
                 );
               })}
@@ -134,25 +128,54 @@ function SolverUsage({ usage, label, finished }) {
   );
 }
 
-function solveCompletion(exploitability, target) {
-  if (!exploitability) return 0;
-  const { initial, best } = exploitability;
-  if (best <= target) return 100;
-  const gap = initial - target;
-  const scale = Math.max(target, gap / 100);
-  return Math.floor(100 * (1 - Math.log1p((best - target) / scale) / Math.log1p(gap / scale)));
+function activeSolveTime(clock, now = performance.now()) {
+  return (clock.pausedAt ?? now) - clock.started - clock.pausedFor;
 }
 
-function SolveProgress({ completion, paused, finished, usage }) {
-  const label = `${completion}% complete`;
+function updateSolveEstimate(clock, { iteration, exploitability }, time) {
+  const previous = clock.samples.at(-1);
+  if (previous && iteration <= previous.iteration) return;
+  const best = Math.min(previous?.best ?? Infinity, exploitability);
+  clock.samples.push({ iteration, best, time });
+  if (clock.samples.length > 4) clock.samples.shift();
+  const first = clock.samples[0];
+  if (first.iteration === iteration) return;
+
+  const millisecondsPerIteration = (time - first.time) / (iteration - first.iteration);
+  if (millisecondsPerIteration <= 0) return;
+  if (best > 0 && best < first.best) {
+    clock.decay = (Math.log(first.best) - Math.log(best)) / Math.log(iteration / first.iteration);
+  }
+  const targetIteration = clock.target > 0 && clock.decay !== null
+    ? iteration * Math.exp((Math.log(best) - Math.log(clock.target)) / clock.decay)
+    : clock.limit;
+  const nextCheck = (Math.floor(iteration / clock.checkInterval) + 1) * clock.checkInterval;
+  const targetCheck = Math.ceil(targetIteration / clock.checkInterval) * clock.checkInterval;
+  const finishIteration = Math.min(clock.limit, Math.max(nextCheck, targetCheck));
+  clock.estimate = { finishIteration, millisecondsPerIteration };
+}
+
+function remainingSolveTime(clock) {
+  if (!clock?.estimate) return null;
+  const { finishIteration, millisecondsPerIteration } = clock.estimate;
+  const { iteration, time } = clock.latestIteration;
+  const remaining = (finishIteration - iteration) * millisecondsPerIteration
+    + clock.checkDuration - (activeSolveTime(clock) - time);
+  return Math.max(1, remaining / 1000);
+}
+
+function SolveProgress({ remaining, paused, usage }) {
+  const seconds = Math.ceil(remaining);
+  const duration = seconds >= 3600 ? `${Math.floor(seconds / 3600)}h ${Math.floor(seconds % 3600 / 60)}m`
+    : seconds >= 60 ? `${Math.floor(seconds / 60)}m ${seconds % 60}s` : `${seconds}s`;
+  const label = remaining === null ? 'Estimating time remaining…' : `~${duration} remaining`;
 
   return (
     <div className="solve-progress">
-      {!finished && <div className="progress-track" role="progressbar" aria-label="Progress toward exploitability target"
-        aria-valuenow={completion} aria-valuemin={0} aria-valuemax={100}>
+      <div className="progress-track" aria-hidden="true">
         <CompletionWave paused={paused} />
-      </div>}
-      <SolverUsage usage={usage} label={label} finished={finished} />
+      </div>
+      <SolverUsage usage={usage} label={label} paused={paused} />
     </div>
   );
 }
@@ -188,13 +211,15 @@ function App() {
   const [exploitabilityCheckInterval, setExploitabilityCheckInterval] = useState(settings.exploitabilityCheckInterval);
   const [usage, setUsage] = useState(null);
   const [progress, setProgress] = useState(null);
-  const [exploitability, setExploitability] = useState(null);
+  const [remaining, setRemaining] = useState(null);
   const [session, setSession] = useState(null);
   const [paused, setPaused] = useState(false);
   const [control, setControl] = useState(null);
+  const [clearing, setClearing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const revision = useRef(0);
+  const solveClock = useRef(null);
 
   useEffect(() => {
     if (!menu) return;
@@ -209,19 +234,26 @@ function App() {
     saveSettings({ board, ranges, bets, raise, target, rareActionCutoff, exploitabilityCheckInterval });
   }, [board, ranges, bets, raise, target, rareActionCutoff, exploitabilityCheckInterval]);
 
+  useEffect(() => {
+    if (!busy || paused) return;
+    const timer = window.setInterval(() => setRemaining(remainingSolveTime(solveClock.current)), 1000);
+    return () => window.clearInterval(timer);
+  }, [busy, paused]);
+
   function resetResult() {
     revision.current += 1;
+    solveClock.current = null;
     setTree(null);
     setPendingBoard(null);
     setProgress(null);
-    setExploitability(null);
+    setRemaining(null);
     setUsage(null);
     setError('');
   }
 
   function solve(event) {
     event.preventDefault();
-    if (!busy && !pendingBoard) startSolve();
+    if (!busy && !clearing && !pendingBoard) startSolve();
   }
 
   function changeBoard(next, confirmed = false) {
@@ -250,7 +282,24 @@ function App() {
       return;
     }
     if (resumeId === null) resetResult();
-    const submitted = revision.current;
+    const submitted = ++revision.current;
+    const clock = resumeId === null ? {
+      target: request.target,
+      limit: request.iterations,
+      checkInterval: request.exploitabilityCheckInterval,
+      elapsed: 0,
+      samples: [],
+      decay: null,
+      estimate: null,
+      checkDuration: 0,
+    } : solveClock.current;
+    clock.started = performance.now() - clock.elapsed;
+    clock.pausedAt = null;
+    clock.pausedFor = 0;
+    clock.ended = false;
+    solveClock.current = clock;
+    setRemaining(remainingSolveTime(clock));
+    setUsage(null);
     setBusy(true);
     setSession(null);
     setPaused(false);
@@ -300,13 +349,17 @@ function App() {
             }
             if (!Object.hasOwn(update, 'iteration')) continue;
             setProgress({ status: update.status, resumable: update.resumable });
-            if (typeof update.exploitability === 'number') {
-              setExploitability((previous) => ({
-                initial: previous?.initial ?? update.exploitability,
-                best: Math.min(previous?.best ?? Infinity, update.exploitability),
-              }));
+            const time = activeSolveTime(clock);
+            if (clock.latestIteration?.iteration !== update.iteration) {
+              clock.latestIteration = { iteration: update.iteration, time };
             }
+            if (Number.isFinite(update.exploitability)) {
+              clock.checkDuration = Math.max(0, time - clock.latestIteration.time);
+              if (update.status === 'training' || update.resumable) updateSolveEstimate(clock, update, time);
+            }
+            setRemaining(remainingSolveTime(clock));
             finished = update.status !== 'training';
+            if (finished) clock.elapsed = time;
           }
         }
       } finally {
@@ -321,7 +374,7 @@ function App() {
       }
     } finally {
       if (submitted === revision.current) {
-        revision.current += 1;
+        clock.ended = true;
         setBusy(false);
         setSession(null);
         setPaused(false);
@@ -331,28 +384,57 @@ function App() {
   }
 
   async function changeSolve(action) {
-    if (!session || control) return;
+    if (!session || control || clearing) return;
     const submitted = revision.current;
+    const clock = solveClock.current;
     setControl(action);
     setError('');
     try {
       const result = await sessionRequest(action === 'finish' ? 'stop' : action, session);
-      if (action !== 'finish' && submitted === revision.current) {
-        setPaused(result.paused);
-        setControl(null);
+      if (submitted === revision.current && !clock.ended) {
+        const now = performance.now();
+        if (result?.paused) {
+          clock.pausedAt ??= now;
+        } else if (clock.pausedAt !== null) {
+          clock.pausedFor += now - clock.pausedAt;
+          clock.pausedAt = null;
+        }
+        if (action !== 'finish') {
+          setPaused(result.paused);
+          setRemaining(remainingSolveTime(clock));
+          setControl(null);
+        }
       }
     } catch (problem) {
-      if (submitted === revision.current) {
+      if (submitted === revision.current && !clock.ended) {
         setError(problem.message);
         setControl(null);
       }
     }
   }
 
+  async function clearSolve() {
+    const id = tree?.id ?? session;
+    if (!id || control || clearing) return;
+    setClearing(true);
+    setError('');
+    try {
+      await sessionRequest('cancel', id);
+      resetResult();
+      setBusy(false);
+      setSession(null);
+      setPaused(false);
+      setControl(null);
+    } catch (problem) {
+      setError(problem.message);
+    } finally {
+      setClearing(false);
+    }
+  }
+
   const status = progress?.status;
   const training = !status || status === 'training';
-  const canControl = session && !control;
-  const completion = solveCompletion(exploitability, Number(target));
+  const canControl = session && !control && !clearing;
   const displayedBoard = pendingBoard ?? board;
   const cutoff = Math.min(100, Math.max(0, Number(rareActionCutoff))) / 100;
 
@@ -374,7 +456,7 @@ function App() {
       <aside id="sidebar" className="sidebar" aria-label="Settings" hidden={!menu}>
         <h2>Settings</h2>
         <SidebarSetting id="exploitability-target" label="Target exploitability (% pot)" placeholder=""
-          value={target} disabled={busy} onChange={(value) => {
+          value={target} disabled={busy || clearing} onChange={(value) => {
             setTarget(value);
             resetResult();
           }} />
@@ -385,14 +467,14 @@ function App() {
           </SidebarSetting>
         )}
         <SidebarSetting id="exploitability-check-interval" label="Exploitability check interval (iterations)"
-          min={1} step={1} placeholder={defaultExploitabilityCheckInterval} disabled={busy}
+          min={1} step={1} placeholder={defaultExploitabilityCheckInterval} disabled={busy || clearing}
           value={exploitabilityCheckInterval} onChange={setExploitabilityCheckInterval} />
       </aside>
 
       <main className={tab === 'Solver' ? 'solver-layout' : undefined} inert={menu}>
         <section aria-label="Solver" hidden={tab !== 'Solver'}>
           <form onSubmit={solve}>
-            <fieldset disabled={busy}>
+            <fieldset disabled={busy || clearing}>
               <Board key={busy ? 'solving' : 'editing'} board={displayedBoard} onChange={(index, value) => {
                 if (cardAlreadyUsed(displayedBoard, index, value)) {
                   setError(`${cardLabel(cardId(value))} is already on the board.`);
@@ -412,10 +494,10 @@ function App() {
             )}
             <div className="solve-controls">
               {!busy && (
-                <button type="submit" className="solve" disabled={!!pendingBoard}>{tree ? 'Restart' : 'Solve'}</button>
+                <button type="submit" className="solve" disabled={!!pendingBoard || clearing}>{tree ? 'Restart' : 'Solve'}</button>
               )}
               {!busy && tree && progress?.resumable && (
-                <button type="button" className="solve" disabled={!!pendingBoard} onClick={() => startSolve(tree.id)}>
+                <button type="button" className="solve" disabled={!!pendingBoard || clearing} onClick={() => startSolve(tree.id)}>
                   Resume
                 </button>
               )}
@@ -434,19 +516,23 @@ function App() {
                   </button>
                 </>
               )}
+              {((!busy && tree) || (busy && training && paused)) && (
+                <button type="button" className="solve" disabled={clearing || (busy && !canControl)} onClick={clearSolve}>
+                  Clear
+                </button>
+              )}
             </div>
           </form>
           {error && <p className="error solve-error" role="alert">{error}</p>}
-          {((busy && training && control !== 'finish') || (!busy && tree && usage?.activity)) && (
-            <SolveProgress completion={completion} paused={paused}
-              finished={!busy} usage={usage} />
+          {busy && training && control !== 'finish' && (
+            <SolveProgress remaining={remaining} paused={paused} usage={usage} />
           )}
           {!busy && tree && <Tree root={tree.root} session={tree.id} board={board} cutoff={cutoff} />}
         </section>
 
         <section aria-label="Ranges" hidden={tab !== 'Ranges'}>
-          <fieldset disabled={busy}>
-            <Ranges ranges={ranges} editing={!busy} onChange={(player, range) => {
+          <fieldset disabled={busy || clearing}>
+            <Ranges ranges={ranges} editing={!busy && !clearing} onChange={(player, range) => {
               setRanges((previous) => ({ ...previous, [player]: range }));
               resetResult();
             }} />
@@ -454,7 +540,7 @@ function App() {
         </section>
 
         <section aria-label="Actions" hidden={tab !== 'Actions'}>
-          <fieldset disabled={busy}>
+          <fieldset disabled={busy || clearing}>
             <Actions bets={bets} raise={raise} onBetChange={(player, index, value) => {
               setBets((previous) => ({
                 ...previous,

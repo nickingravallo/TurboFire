@@ -75,7 +75,6 @@ export default function Tree({ root, session, board, cutoff }) {
   }]);
   const [step, setStep] = useState(0);
   const [expandedAction, setExpandedAction] = useState(null);
-  const [perspective, setPerspective] = useState(null);
   const [selected, setSelected] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -91,7 +90,7 @@ export default function Tree({ root, session, board, cutoff }) {
   const activeIndex = Math.min(step, path.length - 1);
   const current = path[activeIndex];
   const { node } = current;
-  const player = perspective ?? node.player ?? 0;
+  const player = node.player ?? path.slice(0, activeIndex).findLast((entry) => entry.node.kind === 'action')?.node.player ?? 0;
 
   useEffect(() => {
     const scroller = timeline.current;
@@ -241,15 +240,10 @@ export default function Tree({ root, session, board, cutoff }) {
         <div className="node-summary" aria-live="polite">
           <h2>{nodeLabel(current)}</h2>
           <p className="node-board">{current.board.map(cardLabel).join(' ')}</p>
-          <p className="pot">Pot {node.pot}</p>
-        </div>
-        <div className="perspective" aria-label="Range perspective">
-          {playerNames.map((name, index) => (
-            <button type="button" key={name} aria-pressed={index === player}
-              onClick={() => { setPerspective(index); setSelected(null); }}>
-              {name}
-            </button>
-          ))}
+          <p className="node-chips">
+            {node.stacks && playerNames.map((name, index) => <span key={name}>{name} {node.stacks[index]}</span>)}
+            <span>Pot {node.pot}</span>
+          </p>
         </div>
         <RangeView node={node} player={player} cutoff={cutoff}
           selected={selected?.entry === current ? selected.hand : null}

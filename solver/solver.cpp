@@ -466,7 +466,8 @@ void Solver::write_view(std::ostream& out, GameState state, const std::vector<in
     auto actions = deal ? std::vector<BettingAction>{} : get_legal_actions(state);
     const char* kind = deal ? "deal" : !actions.empty() ? "action"
         : state.prev_act == FOLD ? "fold" : "showdown";
-    out << "{\"kind\":\"" << kind << "\",\"pot\":" << state.pot;
+    out << "{\"kind\":\"" << kind << "\",\"pot\":" << state.pot
+        << ",\"stacks\":[" << state.p1stack << ',' << state.p2stack << ']';
     if (state.prev_act == FOLD)
         out << ",\"winner\":" << state.active;
     if (deal) {
