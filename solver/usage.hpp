@@ -29,11 +29,13 @@ public:
         std::cout << "{\"status\":\"training\",\"iteration\":" << iteration << '}' << std::endl;
     }
 
-    void progress(int iteration, double exploitability, const char* status, bool final) {
+    void progress(int iteration, double exploitability, const char* status, bool final, bool resumable) {
         std::lock_guard<std::mutex> lock(mutex);
         finished = final;
         std::cout << "{\"status\":\"" << status << "\",\"iteration\":" << iteration
                   << ",\"exploitability\":" << exploitability;
+        if (resumable)
+            std::cout << ",\"resumable\":true";
         write_usage();
         if (final)
             write_activity(true);

@@ -75,7 +75,6 @@ export default function Tree({ root, session, board, cutoff }) {
   }]);
   const [step, setStep] = useState(0);
   const [expandedAction, setExpandedAction] = useState(null);
-  const [perspective, setPerspective] = useState(null);
   const [selected, setSelected] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -91,7 +90,7 @@ export default function Tree({ root, session, board, cutoff }) {
   const activeIndex = Math.min(step, path.length - 1);
   const current = path[activeIndex];
   const { node } = current;
-  const player = perspective ?? node.player ?? 0;
+  const player = node.player ?? path.slice(0, activeIndex).findLast((entry) => entry.node.kind === 'action')?.node.player ?? 0;
 
   useEffect(() => {
     const scroller = timeline.current;
@@ -191,7 +190,7 @@ export default function Tree({ root, session, board, cutoff }) {
       return <div className="fixed-deal chosen">{cardLabel(cards[0])}</div>;
     }
     return (
-      <select className="deal-select chosen" aria-label={nodeLabel(entry)} disabled={loading}
+      <select className="deal-select chosen" aria-label={`Deal ${streets[entry.board.length - 2].toLowerCase()}`} disabled={loading}
         value={previousChoice ?? ''} onChange={(event) => advance(index, Number(event.target.value))}>
         {previousChoice === undefined && <option value="" disabled>Choose card</option>}
         {cards.map((card) => <option key={card} value={card}>{cardLabel(card)}</option>)}
@@ -200,9 +199,9 @@ export default function Tree({ root, session, board, cutoff }) {
   }
 
   function nodeLabel(entry) {
-    const { node, board } = entry;
+    const { node } = entry;
     if (node.kind === 'action') return `${playerNames[node.player]} to act`;
-    if (node.kind === 'deal') return `Deal ${streets[board.length - 2].toLowerCase()}`;
+    if (node.kind === 'deal') return 'Deal card';
     if (node.kind === 'fold') return `${playerNames[node.winner]} wins`;
     return 'Showdown';
   }
@@ -216,7 +215,7 @@ export default function Tree({ root, session, board, cutoff }) {
           if (!entries.length) return null;
           return (
             <section className="timeline-street" key={street} aria-label={street}>
-              <h2>{street} <span>{entries[0].entry.board.map(cardLabel).join(' ')}</span></h2>
+              <h2>{entries[0].entry.board.map(cardLabel).join(' ')}</h2>
               <div className="street-nodes">
                 {entries.map(({ entry, index }) => (
                   <div className="timeline-node" key={index} ref={index === activeIndex ? activeStep : undefined}>
@@ -241,15 +240,10 @@ export default function Tree({ root, session, board, cutoff }) {
         <div className="node-summary" aria-live="polite">
           <h2>{nodeLabel(current)}</h2>
           <p className="node-board">{current.board.map(cardLabel).join(' ')}</p>
-          <p className="pot">Pot {node.pot}</p>
-        </div>
-        <div className="perspective" aria-label="Range perspective">
-          {playerNames.map((name, index) => (
-            <button type="button" key={name} aria-pressed={index === player}
-              onClick={() => { setPerspective(index); setSelected(null); }}>
-              {name}
-            </button>
-          ))}
+          <p className="node-chips">
+            {node.stacks && playerNames.map((name, index) => <span key={name}>{name} {node.stacks[index]}</span>)}
+            <span>Pot {node.pot}</span>
+          </p>
         </div>
         <RangeView node={node} player={player} cutoff={cutoff}
           selected={selected?.entry === current ? selected.hand : null}
