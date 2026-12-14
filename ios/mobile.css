@@ -1,0 +1,44 @@
+:root { -webkit-text-size-adjust: 100%; }
+#root { padding-bottom: 80px; }
+.tabs, .app-footer, .menu-button, .range-hint, .weight-stepper { display: none; }
+main, .solver-layout, .sidebar {
+  width: min(56rem, calc(100% - 20px));
+  margin: 12px auto;
+}
+main:not(.solver-layout) { max-width: 44rem; }
+.sidebar {
+  position: static;
+  max-width: 28rem;
+  background: transparent;
+  padding: 0;
+  border: none;
+}
+input, .deal-select { font-size: 16px; }
+button { touch-action: manipulation; }
+.range-editor { margin-top: 6px; }
+.range-toolbar { gap: 12px; min-height: 44px; position: relative; }
+.range-toolbar input[type=range] { flex: 1; height: 36px; accent-color: #394d40; background: transparent; border: none; }
+.hand-weight { order: -1; font-size: 16px; min-width: 82px; }
+.range-menu-toggle { width: 44px; height: 44px; }
+.range-menu { position: static; }
+.range-menu-reveal {
+  position: absolute;
+  right: 44px;
+  top: 0;
+  transform: none;
+  background: var(--page-background);
+  width: max-content;
+}
+.range-menu-actions > * { min-height: 44px; display: grid; place-items: center; }
+.range-grid { touch-action: pan-y pinch-zoom; margin-top: 6px; }
+.range-grid button { min-height: clamp(26px, 7.4vw, 50px); font-size: clamp(9px, 2.6vw, 15px); }
+.range-tile[aria-current] { outline: 2px solid #394d40; outline-offset: -2px; }
+@media (max-height: 500px) {
+  main, .solver-layout { margin-block: 4px; }
+  .range-grid button { min-height: 25px; }
+}
+.sidebar { box-shadow: none; }
+.cards input { font-size: max(16px, min(4vw, 1.15rem)); }
+@media (max-width: 370px) {
+  .range-menu-actions > * { font-size: 11px; padding-inline: 3px; }
+}

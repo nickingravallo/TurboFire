@@ -1,0 +1,385 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		63BA9C2DC583D6B718A2871D /* TurboFire.swift in Sources */ = {isa = PBXBuildFile; fileRef = F63F24C8C4940EBD3852B003 /* TurboFire.swift */; };
+		6E2DC01C095F763F80359A37 /* Engine.mm in Sources */ = {isa = PBXBuildFile; fileRef = 310AC2A1D6B044829C2B46DA /* Engine.mm */; };
+		7136AE2ED88099068039BEA5 /* hands.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 964B2C72C033C631F6859A1D /* hands.cpp */; };
+		8C37E7368F0F588F23300188 /* chance.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F3579B955B0F5F1BDEAE278D /* chance.cpp */; };
+		A6E45BD9C10CE19B843F1A0E /* HandEvaluator.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 47E1097CAE29E252CA7AC8CE /* HandEvaluator.cpp */; };
+		AF86E6BBE555132C384F4979 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9A803211A969B86476660E6E /* Assets.xcassets */; };
+		CFB2F90980FB08AB80CF8953 /* evaluator.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B1CCCD433A458A38C854A2D7 /* evaluator.cpp */; };
+		D5777D7BA7F64F5B3DEAD55A /* solver.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6B529409F12E6DD4C11D7C5C /* solver.cpp */; };
+		F026BFF9938C4FA8E4B256F0 /* parallel.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 21425CA7E09D437C5F94E6FE /* parallel.cpp */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		0DA69FEB7A794A8A4AC366FF /* TurboFire.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TurboFire.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		21425CA7E09D437C5F94E6FE /* parallel.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = parallel.cpp; sourceTree = "<group>"; };
+		310AC2A1D6B044829C2B46DA /* Engine.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = Engine.mm; sourceTree = "<group>"; };
+		47E1097CAE29E252CA7AC8CE /* HandEvaluator.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = HandEvaluator.cpp; sourceTree = "<group>"; };
+		59F4C192FB5316EAA4FB88CE /* Engine.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Engine.h; sourceTree = "<group>"; };
+		6B529409F12E6DD4C11D7C5C /* solver.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = solver.cpp; sourceTree = "<group>"; };
+		964B2C72C033C631F6859A1D /* hands.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = hands.cpp; sourceTree = "<group>"; };
+		9A803211A969B86476660E6E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		B1CCCD433A458A38C854A2D7 /* evaluator.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = evaluator.cpp; sourceTree = "<group>"; };
+		F3579B955B0F5F1BDEAE278D /* chance.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = chance.cpp; sourceTree = "<group>"; };
+		F63F24C8C4940EBD3852B003 /* TurboFire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TurboFire.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		09A382964ACABB479D448F5A /* omp */ = {
+			isa = PBXGroup;
+			children = (
+				47E1097CAE29E252CA7AC8CE /* HandEvaluator.cpp */,
+			);
+			path = omp;
+			sourceTree = "<group>";
+		};
+		44EAE2798596CCE5E678616D /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				0DA69FEB7A794A8A4AC366FF /* TurboFire.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		E3E4F75EA0E4F49362F3B0A4 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				9A803211A969B86476660E6E /* Assets.xcassets */,
+				59F4C192FB5316EAA4FB88CE /* Engine.h */,
+				310AC2A1D6B044829C2B46DA /* Engine.mm */,
+				F63F24C8C4940EBD3852B003 /* TurboFire.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		E770D9BE9AB620B41DFC2969 = {
+			isa = PBXGroup;
+			children = (
+				E3E4F75EA0E4F49362F3B0A4 /* App */,
+				FD867BDE279879381BBAFC6E /* solver */,
+				44EAE2798596CCE5E678616D /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		FD867BDE279879381BBAFC6E /* solver */ = {
+			isa = PBXGroup;
+			children = (
+				F3579B955B0F5F1BDEAE278D /* chance.cpp */,
+				B1CCCD433A458A38C854A2D7 /* evaluator.cpp */,
+				964B2C72C033C631F6859A1D /* hands.cpp */,
+				21425CA7E09D437C5F94E6FE /* parallel.cpp */,
+				6B529409F12E6DD4C11D7C5C /* solver.cpp */,
+				09A382964ACABB479D448F5A /* omp */,
+			);
+			name = solver;
+			path = ../solver;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		BB2344B1E26E1AEE578F36A2 /* TurboFire */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 93F3BF2CD0FF3362B2C472A4 /* Build configuration list for PBXNativeTarget "TurboFire" */;
+			buildPhases = (
+				517A7B68F2221375882FD5B9 /* Sources */,
+				D89138C5F8DC7607E9B4409C /* Resources */,
+				2D1F646A442CE374A7A62B65 /* Bundle interface */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = TurboFire;
+			packageProductDependencies = (
+			);
+			productName = TurboFire;
+			productReference = 0DA69FEB7A794A8A4AC366FF /* TurboFire.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		F4B3FA7ED8B7CCDCA4546226 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 2720;
+			};
+			buildConfigurationList = 7115953CA90ACB028A0590BB /* Build configuration list for PBXProject "TurboFire" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = E770D9BE9AB620B41DFC2969;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 44EAE2798596CCE5E678616D /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				BB2344B1E26E1AEE578F36A2 /* TurboFire */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		D89138C5F8DC7607E9B4409C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AF86E6BBE555132C384F4979 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		2D1F646A442CE374A7A62B65 /* Bundle interface */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Bundle interface";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -e\nexport PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"\nnode build.mjs \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/site\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		517A7B68F2221375882FD5B9 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6E2DC01C095F763F80359A37 /* Engine.mm in Sources */,
+				A6E45BD9C10CE19B843F1A0E /* HandEvaluator.cpp in Sources */,
+				63BA9C2DC583D6B718A2871D /* TurboFire.swift in Sources */,
+				8C37E7368F0F588F23300188 /* chance.cpp in Sources */,
+				CFB2F90980FB08AB80CF8953 /* evaluator.cpp in Sources */,
+				7136AE2ED88099068039BEA5 /* hands.cpp in Sources */,
+				F026BFF9938C4FA8E4B256F0 /* parallel.cpp in Sources */,
+				D5777D7BA7F64F5B3DEAD55A /* solver.cpp in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		9E467504288A40729140FDE3 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
+				CODE_SIGN_ENTITLEMENTS = TurboFire.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_OPTIMIZATION_LEVEL = 2;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.turbofire.solver;
+				SDKROOT = iphoneos;
+				SWIFT_OBJC_BRIDGING_HEADER = App/Engine.h;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		A5B8A220CCA321F8B7E44305 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
+				CODE_SIGN_ENTITLEMENTS = TurboFire.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_OPTIMIZATION_LEVEL = 2;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.turbofire.solver;
+				SDKROOT = iphoneos;
+				SWIFT_OBJC_BRIDGING_HEADER = App/Engine.h;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		C71BCE95E929BF0596347938 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = S7ENF7XGF9;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		FD00C9BE144149919C97A7D6 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = S7ENF7XGF9;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		7115953CA90ACB028A0590BB /* Build configuration list for PBXProject "TurboFire" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C71BCE95E929BF0596347938 /* Debug */,
+				FD00C9BE144149919C97A7D6 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		93F3BF2CD0FF3362B2C472A4 /* Build configuration list for PBXNativeTarget "TurboFire" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A5B8A220CCA321F8B7E44305 /* Debug */,
+				9E467504288A40729140FDE3 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = F4B3FA7ED8B7CCDCA4546226 /* Project object */;
+}

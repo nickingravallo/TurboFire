@@ -1,0 +1,39 @@
+name: TurboFire
+targets:
+  TurboFire:
+    type: application
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - App
+      - path: ../solver
+        includes:
+          - solver.cpp
+          - hands.cpp
+          - evaluator.cpp
+          - chance.cpp
+          - parallel.cpp
+          - omp/HandEvaluator.cpp
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.turbofire.solver
+      TARGETED_DEVICE_FAMILY: "1,2"
+      SWIFT_VERSION: "5.0"
+      SWIFT_OBJC_BRIDGING_HEADER: App/Engine.h
+      CLANG_CXX_LANGUAGE_STANDARD: c++17
+      GCC_OPTIMIZATION_LEVEL: 2
+      ENABLE_USER_SCRIPT_SANDBOXING: NO
+      GENERATE_INFOPLIST_FILE: YES
+      INFOPLIST_KEY_UILaunchScreen_Generation: YES
+      INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+      INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+    entitlements:
+      path: TurboFire.entitlements
+      properties:
+        com.apple.developer.kernel.increased-memory-limit: true
+    postBuildScripts:
+      - name: Bundle interface
+        basedOnDependencyAnalysis: false
+        script: |
+          set -e
+          export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+          node build.mjs "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/site"

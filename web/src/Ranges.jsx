@@ -57,7 +57,9 @@ function HandWeight({ hand, value, onChange }) {
 }
 
 export default function Ranges({ ranges, editing, onChange }) {
-  const [active, setActive] = useState(null);
+  const mobile = Boolean(window.solverRequest);
+  const swipe = useRef(null);
+  const [active, setActive] = useState(mobile ? 0 : null);
   const [currentHand, setCurrentHand] = useState(hands[0]);
   const [error, setError] = useState('');
   const [actionsOpen, setActionsOpen] = useState(false);
@@ -115,7 +117,7 @@ export default function Ranges({ ranges, editing, onChange }) {
   function select(index) {
     setEntry(null);
     setCurrentHand(hands[0]);
-    setActive(index === active ? null : index);
+    setActive(!mobile && index === active ? null : index);
     setActionsOpen(false);
     setError('');
   }
@@ -127,7 +129,7 @@ export default function Ranges({ ranges, editing, onChange }) {
   }
 
   function start(event, hand) {
-    if (event.button !== 0 || !event.isPrimary) return;
+    if (mobile || event.button !== 0 || !event.isPrimary) return;
     setCurrentHand(hand);
     if (event.shiftKey) {
       setEntry({ hand, value: String(percent(range[hand])), select: true });
@@ -140,6 +142,7 @@ export default function Ranges({ ranges, editing, onChange }) {
   }
 
   function move(event) {
+    if (mobile) return;
     const cell = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-hand]');
     const hand = event.currentTarget.contains(cell) ? cell?.dataset.hand : null;
     if (hand) setCurrentHand(hand);
@@ -196,6 +199,9 @@ export default function Ranges({ ranges, editing, onChange }) {
       {editing && active !== null && (
         <section id="range-editor" className="range-editor" aria-label={`${playerNames[active]} range`}>
           <div className="range-toolbar">
+            {mobile && <input type="range" min="0" max="100" aria-label={currentHand}
+              value={percent(range[currentHand])}
+              onChange={event => apply(currentHand, event.target.valueAsNumber / 100, { ...range })} />}
             <HandWeight key={currentHand} hand={currentHand} value={percent(range[currentHand])}
               onChange={(value) => apply(currentHand, value, { ...range })} />
             <div className="range-menu" onKeyDown={(event) => {
@@ -216,6 +222,12 @@ export default function Ranges({ ranges, editing, onChange }) {
                     <input key={player} type="file" accept=".csv,text/csv" aria-label={`Load ${playerNames[active]} CSV`}
                       onChange={loadFile} />
                   </label>
+                  {mobile && <button type="button" aria-label="Save CSV" disabled={!Object.keys(range).length}
+                    onClick={() => { window.exportRange(player, range); closeActions(); }}>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+                      <path d="M12 2v13m-5-5 5 5 5-5M4 15v6h16v-6" />
+                    </svg>
+                  </button>}
                   <button type="button" disabled={!Object.keys(range).length} onClick={() => setDialog('clear')}>Clear</button>
                 </div>
               </div>
@@ -223,16 +235,26 @@ export default function Ranges({ ranges, editing, onChange }) {
           </div>
           {error && <p className="error" role="alert">{error}</p>}
           <div ref={grid} className="range-grid" onPointerMove={move}
+            onTouchStart={event => { swipe.current = event.touches[0]; }}
+            onTouchEnd={event => {
+              if (!mobile || !swipe.current) return;
+              const end = event.changedTouches[0];
+              const dx = end.clientX - swipe.current.clientX;
+              const dy = end.clientY - swipe.current.clientY;
+              swipe.current = null;
+              if (Math.abs(dx) > Math.max(40, Math.abs(dy) * 1.5)) select(dx < 0 ? 1 : 0);
+            }}
             onLostPointerCapture={() => { stroke.current = null; }}>
             {hands.map((hand) => (
               <div className="range-square" key={hand}>
-                <button type="button" className="range-tile" data-hand={hand} aria-pressed={Boolean(range[hand])}
+                <button type="button" className="range-tile" data-hand={hand} aria-current={mobile && currentHand === hand ? "true" : undefined} aria-pressed={Boolean(range[hand])}
                   aria-label={`${hand}, ${percent(range[hand])}%`}
                   style={{ '--hand-weight': `${percent(range[hand])}%` }}
                   onFocus={() => setCurrentHand(hand)}
                   onPointerDown={event => start(event, hand)}
                   onClick={event => {
-                    if (event.detail === 0) apply(hand, range[hand] ? 0 : 1, { ...range });
+                    if (mobile) setCurrentHand(hand);
+                    else if (event.detail === 0) apply(hand, range[hand] ? 0 : 1, { ...range });
                   }}>
                   {hand}
                 </button>

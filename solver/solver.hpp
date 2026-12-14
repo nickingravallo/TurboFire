@@ -86,6 +86,7 @@ public:
     void write_view(std::ostream& out, GameState state, const std::vector<int>& path);
     void write_tree(std::ostream& out, GameState state, std::optional<turbofire::Card> turn);
     void write_activity(std::ostream& out, bool finished) const;
+    void (*check_memory)() = nullptr;
     std::size_t action_nodes = 0;
     std::size_t strategy_bytes = 0;
 

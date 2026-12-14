@@ -1,0 +1,116 @@
+#import "Engine.h"
+#include "../../solver/solver.hpp"
+#include "../../solver/hands.hpp"
+#include <sstream>
+#include <os/proc.h>
+#include <mach/mach.h>
+#include <chrono>
+
+static std::vector<float> combos(NSDictionary *range, uint64_t dead) {
+    std::unordered_map<std::string, double> weights;
+    for (NSString *hand in range)
+        weights[hand.UTF8String] = [range[hand] doubleValue];
+    return Hands::parse_range_to_combos(Hands::parse_range(weights), dead);
+}
+
+struct Session {
+    std::unique_ptr<Solver> solver;
+    GameState state{};
+    double mass = 0;
+
+    Session(NSDictionary *request) {
+        state.street = FLOP;
+        state.prev_act = NONE;
+        state.pot = 40;
+        state.p1stack = state.p2stack = 80;
+        std::array<turbofire::Card, 3> flop{};
+        std::string board = [request[@"board"] UTF8String];
+        for (int i = 0; i < 3; ++i) {
+            auto rank = std::string("23456789TJQKA").find(board.at(i * 2));
+            auto suit = std::string("shdc").find(board.at(i * 2 + 1));
+            if (rank >= 13 || suit >= 4) throw std::invalid_argument("Invalid card");
+            flop[i] = suit * 13 + rank;
+            auto bit = Hands::card_bit(flop[i]);
+            if (state.board & bit) throw std::invalid_argument("Duplicate card");
+            state.board |= bit;
+        }
+        NSDictionary *setup = request[@"setup"];
+        auto hero = combos(setup[@"ranges"][@"hero"], state.board);
+        auto villain = combos(setup[@"ranges"][@"villain"], state.board);
+        for (int i = 0; i < 1326; ++i) {
+            if (!hero[i]) continue;
+            for (int j = 0; j < 1326; ++j)
+                if (!(Hands::get_mask_for_combo(i) & Hands::get_mask_for_combo(j)))
+                    mass += hero[i] * villain[j];
+        }
+        if (!mass) throw std::invalid_argument("No compatible hands in the ranges on this board");
+        StreetBetting rules;
+        rules.bet_pot_fractions.clear();
+        rules.p2_bet_pot_fractions.emplace();
+        rules.raise_to_multipliers.clear();
+        for (NSNumber *bet in setup[@"bets"][@"hero"]) rules.bet_pot_fractions.push_back(bet.doubleValue);
+        for (NSNumber *bet in setup[@"bets"][@"villain"]) rules.p2_bet_pot_fractions->push_back(bet.doubleValue);
+        if (setup[@"raise"] != NSNull.null) rules.raise_to_multipliers.push_back([setup[@"raise"] doubleValue]);
+        BettingConfig betting;
+        betting.fill(rules);
+        solver = std::make_unique<Solver>(flop, hero, villain, true, betting, 0);
+#if !TARGET_OS_SIMULATOR
+        solver->check_memory = [] {
+            if (os_proc_available_memory() < 128ULL * 1024 * 1024)
+                throw std::runtime_error("Not enough memory for this tree.");
+        };
+#endif
+    }
+
+    id run(NSDictionary *message) {
+        if (NSArray *path = message[@"path"]) {
+            std::vector<int> choices;
+            for (NSNumber *choice in path) choices.push_back(choice.intValue);
+            std::ostringstream out;
+            out << std::setprecision(10);
+            solver->write_view(out, state, choices);
+            return [NSString stringWithUTF8String:out.str().c_str()];
+        }
+        if (message[@"check"])
+            return @(100 * solver->exploitability(state, mass) / state.pot);
+        auto start = std::chrono::steady_clock::now();
+        auto cpu = clock();
+        solver->train(state, std::nullopt, 1);
+        double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        task_vm_info_data_t usage{};
+        mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+        task_info(mach_task_self(), TASK_VM_INFO, reinterpret_cast<task_info_t>(&usage), &count);
+        return @{@"ramBytes": @(usage.phys_footprint), @"cpuPercent": @(100.0 * (clock() - cpu) / CLOCKS_PER_SEC / elapsed)};
+    }
+};
+
+@implementation Engine {
+    dispatch_queue_t _queue;
+    std::unique_ptr<Session> _session;
+}
+
+- (instancetype)init {
+    if ((self = [super init])) _queue = dispatch_queue_create("TurboFire.solve", DISPATCH_QUEUE_SERIAL);
+    return self;
+}
+
+- (void)userContentController:(WKUserContentController *)controller didReceiveScriptMessage:(WKScriptMessage *)message replyHandler:(void (^)(id, NSString *))reply {
+    NSDictionary *body = message.body;
+    dispatch_async(_queue, ^{
+        id value = NSNull.null;
+        NSString *error = nil;
+        try {
+            if (body[@"clear"] || body[@"setup"]) self->_session.reset();
+            if (body[@"setup"]) self->_session = std::make_unique<Session>(body);
+            else if (!body[@"clear"]) {
+                if (!self->_session) throw std::runtime_error("Solver unavailable.");
+                value = self->_session->run(body);
+            }
+        } catch (const std::exception &e) {
+            if (!body[@"path"]) self->_session.reset();
+            error = [NSString stringWithUTF8String:e.what()];
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{ reply(error ? nil : value, error); });
+    });
+}
+@end

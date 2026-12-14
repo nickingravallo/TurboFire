@@ -266,6 +266,7 @@ std::vector<float> Solver::solve(GameState state, Node& node, int traverser,
     const auto& in_range = hands.in_range[state.active];
     const auto legal_count = hands.combos.size();
     if (!warm && node.children.empty()) {
+        if (check_memory && action_nodes % 128 == 0) check_memory();
         node.children.resize(actions.size());
         node.regret_sum.resize(legal_count * actions.size());
         node.strategy_sum.resize(in_range.size() * actions.size());
