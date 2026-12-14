@@ -70,15 +70,23 @@ inline auto betting_root_key(const GameState& s, std::optional<turbofire::Card> 
 
 struct Node {
     std::vector<Node> children;
-    std::vector<float> regret_sum, strategy_sum;
+    std::vector<float> data;
+    std::int64_t offset = -1;
 };
 
 class SolvePool;
 
+struct SolveProgress {
+    std::atomic<bool> cancelled{false};
+    std::atomic<std::uint64_t> completed{0};
+    std::atomic<std::uint64_t> per_iteration{0};
+};
+
 class Solver {
 public:
     Solver(std::array<turbofire::Card, 3> flop, std::vector<float> hero,
-           std::vector<float> villain, bool share, BettingConfig betting = {}, unsigned workers = 0);
+           std::vector<float> villain, bool share, BettingConfig betting = {}, unsigned workers = 0,
+           bool range_only = false);
     ~Solver();
     std::vector<BettingAction> get_legal_actions(const GameState& state) const;
     std::vector<float> train(GameState state, std::optional<turbofire::Card> turn, int iterations);
@@ -86,7 +94,10 @@ public:
     void write_view(std::ostream& out, GameState state, const std::vector<int>& path);
     void write_tree(std::ostream& out, GameState state, std::optional<turbofire::Card> turn);
     void write_activity(std::ostream& out, bool finished) const;
-    void (*check_memory)() = nullptr;
+    std::shared_ptr<SolveProgress> progress;
+    bool (*should_spill)() = nullptr;
+    std::string scratch_directory;
+    std::uint64_t disk_bytes = 0;
     std::size_t action_nodes = 0;
     std::size_t strategy_bytes = 0;
 
@@ -109,6 +120,9 @@ private:
     struct Parallel;
     BettingConfig betting;
     Reach ranges;
+    const bool range_only;
+    struct SpillFile;
+    std::unique_ptr<SpillFile> spill;
     Node root;
     std::optional<decltype(betting_root_key(GameState{}, std::nullopt))> root_layout;
     std::map<int, std::vector<DealGroup>> groups;
@@ -124,6 +138,7 @@ private:
     std::atomic<Phase> phase{Phase::Starting};
     std::shared_ptr<const SolvePool> observed_pool;
 
+    std::size_t count_turn_jobs(GameState state) const;
     void plan_jobs(GameState state, Node& node, std::optional<turbofire::Card> turn);
     std::vector<float> run_pass(GameState state, int traverser, const Reach& reach,
                                  std::optional<turbofire::Card> turn, Traversal traversal);
@@ -136,6 +151,8 @@ private:
     void deal_reach(Reach& next, const Reach& reach, std::uint64_t board, double denominator) const;
     std::vector<float> terminal(GameState state, int traverser, const std::vector<float>& opponent, bool warm);
     const std::vector<std::pair<int,int>>& showdown_order(std::uint64_t board);
+    const float* strategy_sums(const Node& node, std::size_t regrets, std::size_t count,
+                               std::vector<float>& temporary) const;
     std::vector<float> average_strategy(const Node& node, const BoardHands& hands,
                                         int player, std::size_t actions) const;
     bool is_chance(const GameState& state) const;

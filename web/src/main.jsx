@@ -28,7 +28,7 @@ function Board({ board, onChange, onRandom }) {
             {indices.map((i) => (
               <input type="text" key={i} aria-label={street === 0 ? `Flop card ${i + 1}` : streets[street]}
                 className={/^[2-9TJQKA][hd]$/.test(board[i]) ? 'red-suit' : undefined}
-                inputMode={window.solverRequest ? 'none' : undefined} maxLength={3} placeholder="–" autoComplete="off" spellCheck={false}
+                maxLength={3} placeholder="–" autoComplete="off" spellCheck={false}
                 value={isCard(board[i]) ? cardLabel(cardId(board[i])) : board[i]}
                 onFocus={() => setFocused(i)}
                 onClick={() => setFocused(i)}
@@ -198,15 +198,6 @@ function SidebarSetting({ id, label, value, onChange, disabled, min = 0, max, st
 
 function App() {
   const [tab, setTab] = useState('Solver');
-  useEffect(() => {
-    if (!window.solverRequest) return;
-    window.selectSection = name => {
-      document.activeElement?.blur();
-      setTab(name);
-      window.scrollTo(0, 0);
-    };
-    return () => { delete window.selectSection; };
-  }, []);
   const [menu, setMenu] = useState(false);
   const [settings] = useState(readSettings);
   const [board, setBoard] = useState(settings.board);
@@ -250,7 +241,6 @@ function App() {
   }, [busy, paused]);
 
   function resetResult() {
-    window.releaseSolver?.();
     revision.current += 1;
     solveClock.current = null;
     setTree(null);
@@ -316,7 +306,7 @@ function App() {
     setControl(null);
     setError('');
     try {
-      const response = await (window.solverRequest ?? fetch)(resumeId === null ? '/api/train' : '/api/continue', {
+      const response = await fetch(resumeId === null ? '/api/train' : '/api/continue', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(request),
@@ -463,7 +453,7 @@ function App() {
         <span className="menu-icon" aria-hidden="true" />
       </button>
       <div className="sidebar-backdrop" hidden={!menu} onClick={() => setMenu(false)} />
-      <aside id="sidebar" className="sidebar" aria-label="Settings" hidden={!menu && tab !== 'Settings'}>
+      <aside id="sidebar" className="sidebar" aria-label="Settings" hidden={!menu}>
         <h2>Settings</h2>
         <SidebarSetting id="exploitability-target" label="Target exploitability (% pot)" placeholder=""
           value={target} disabled={busy || clearing} onChange={(value) => {
@@ -481,7 +471,7 @@ function App() {
           value={exploitabilityCheckInterval} onChange={setExploitabilityCheckInterval} />
       </aside>
 
-      <main className={tab === 'Solver' ? 'solver-layout' : undefined} inert={menu} hidden={tab === 'Settings'}>
+      <main className={tab === 'Solver' ? 'solver-layout' : undefined} inert={menu}>
         <section aria-label="Solver" hidden={tab !== 'Solver'}>
           <form onSubmit={solve}>
             <fieldset disabled={busy || clearing}>
@@ -565,7 +555,7 @@ function App() {
         </section>
       </main>
       <footer className="app-footer" inert={menu}>
-        <img src={window.solverRequest ? undefined : "/images/turbofire.png"} width="112" height="112" alt="TurboFire is a free poker solver" />
+        <img src="/images/turbofire.png" width="112" height="112" alt="TurboFire is a free poker solver" />
       </footer>
     </>
   );

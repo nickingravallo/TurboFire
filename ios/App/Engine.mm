@@ -4,7 +4,7 @@
 #include <sstream>
 #include <os/proc.h>
 #include <mach/mach.h>
-#include <chrono>
+#include <ctime>
 
 static std::vector<float> combos(NSDictionary *range, uint64_t dead) {
     std::unordered_map<std::string, double> weights;
@@ -53,11 +53,14 @@ struct Session {
         if (setup[@"raise"] != NSNull.null) rules.raise_to_multipliers.push_back([setup[@"raise"] doubleValue]);
         BettingConfig betting;
         betting.fill(rules);
-        solver = std::make_unique<Solver>(flop, hero, villain, true, betting, 0);
+        solver = std::make_unique<Solver>(flop, hero, villain, true, betting, 0, true);
+        solver->scratch_directory = NSTemporaryDirectory().fileSystemRepresentation;
 #if !TARGET_OS_SIMULATOR
-        solver->check_memory = [] {
-            if (os_proc_available_memory() < 128ULL * 1024 * 1024)
+        solver->should_spill = [] {
+            const auto available = os_proc_available_memory();
+            if (available < 128ULL * 1024 * 1024)
                 throw std::runtime_error("Not enough memory for this tree.");
+            return available < 512ULL * 1024 * 1024;
         };
 #endif
     }
@@ -73,20 +76,26 @@ struct Session {
         }
         if (message[@"check"])
             return @(100 * solver->exploitability(state, mass) / state.pot);
-        auto start = std::chrono::steady_clock::now();
-        auto cpu = clock();
         solver->train(state, std::nullopt, 1);
-        double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-        task_vm_info_data_t usage{};
-        mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
-        task_info(mach_task_self(), TASK_VM_INFO, reinterpret_cast<task_info_t>(&usage), &count);
-        return @{@"ramBytes": @(usage.phys_footprint), @"cpuPercent": @(100.0 * (clock() - cpu) / CLOCKS_PER_SEC / elapsed)};
+        return NSNull.null;
     }
 };
 
 @implementation Engine {
     dispatch_queue_t _queue;
     std::unique_ptr<Session> _session;
+    std::shared_ptr<SolveProgress> _progress;
+}
+
++ (uint64_t)memoryBytes {
+    task_vm_info_data_t usage{};
+    mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+    task_info(mach_task_self(), TASK_VM_INFO, reinterpret_cast<task_info_t>(&usage), &count);
+    return usage.phys_footprint;
+}
+
++ (double)cpuSeconds {
+    return double(std::clock()) / CLOCKS_PER_SEC;
 }
 
 - (instancetype)init {
@@ -94,21 +103,34 @@ struct Session {
     return self;
 }
 
-- (void)userContentController:(WKUserContentController *)controller didReceiveScriptMessage:(WKScriptMessage *)message replyHandler:(void (^)(id, NSString *))reply {
-    NSDictionary *body = message.body;
+- (double)completedIterations {
+    auto progress = std::atomic_load(&_progress);
+    if (!progress) return 0;
+    auto total = progress->per_iteration.load();
+    return total ? double(progress->completed.load()) / total : 0;
+}
+
+- (void)run:(NSDictionary<NSString *, id> *)body completionHandler:(void (^)(id, NSError *))reply {
+    if (body[@"clear"] || body[@"setup"]) {
+        auto next = body[@"setup"] ? std::make_shared<SolveProgress>() : nullptr;
+        if (auto prior = std::atomic_exchange(&_progress, next)) prior->cancelled = true;
+    }
+    auto progress = std::atomic_load(&_progress);
     dispatch_async(_queue, ^{
         id value = NSNull.null;
-        NSString *error = nil;
+        NSError *error = nil;
         try {
             if (body[@"clear"] || body[@"setup"]) self->_session.reset();
-            if (body[@"setup"]) self->_session = std::make_unique<Session>(body);
-            else if (!body[@"clear"]) {
+            if (body[@"setup"]) {
+                self->_session = std::make_unique<Session>(body);
+                self->_session->solver->progress = progress;
+            } else if (!body[@"clear"]) {
                 if (!self->_session) throw std::runtime_error("Solver unavailable.");
                 value = self->_session->run(body);
             }
         } catch (const std::exception &e) {
             if (!body[@"path"]) self->_session.reset();
-            error = [NSString stringWithUTF8String:e.what()];
+            error = [NSError errorWithDomain:@"TurboFire" code:1 userInfo:@{NSLocalizedDescriptionKey: [NSString stringWithUTF8String:e.what()]}];
         }
         dispatch_async(dispatch_get_main_queue(), ^{ reply(error ? nil : value, error); });
     });

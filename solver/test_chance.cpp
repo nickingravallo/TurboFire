@@ -148,10 +148,26 @@ static void check_parallel_traversal(const std::array<turbofire::Card, 3>& flop,
     state.p1stack = state.p2stack = 80;
     Solver serial(flop, hero, villain, true, config, 1);
     Solver parallel(flop, hero, villain, true, config, 4);
+    Solver compact(flop, hero, villain, true, config, 4, true);
+    compact.progress = std::make_shared<SolveProgress>();
+    int trained = 0;
 
     auto compare = [&](int iterations) {
         const auto expected = serial.train(state, std::nullopt, iterations);
         const auto actual = parallel.train(state, std::nullopt, iterations);
+        compact.should_spill = parallel.should_spill;
+        compact.scratch_directory = parallel.scratch_directory;
+        const auto reduced = compact.train(state, std::nullopt, iterations);
+        trained += iterations;
+        if (compact.progress->per_iteration == 0 ||
+            compact.progress->completed != trained * compact.progress->per_iteration)
+            throw std::runtime_error("Incorrect solve progress");
+        if (compact.strategy_bytes >= serial.strategy_bytes ||
+            compact.exploitability(state, 1) != serial.exploitability(state, 1))
+            throw std::runtime_error("Range-only storage or best response mismatch");
+        for (int i = 0; i < 1326; ++i)
+            if (hero[i] && reduced[i] != expected[i])
+                throw std::runtime_error("Range-only training changed an in-range value");
         if (actual != expected || parallel.action_nodes != serial.action_nodes ||
             parallel.strategy_bytes != serial.strategy_bytes)
             throw std::runtime_error("Parallel training differs from serial training");
@@ -160,12 +176,35 @@ static void check_parallel_traversal(const std::array<turbofire::Card, 3>& flop,
         std::ostringstream serial_view, parallel_view;
         serial.write_view(serial_view, state, {0, 0, 12});
         parallel.write_view(parallel_view, state, {0, 0, 12});
+        std::ostringstream compact_view;
+        compact.write_view(compact_view, state, {0, 0, 12});
+        if (serial_view.str() != compact_view.str())
+            throw std::runtime_error("Range-only training changed a branch");
         if (serial_view.str() != parallel_view.str())
             throw std::runtime_error("Parallel training produced a different strategy view");
     };
     compare(1);
     compare(2);
+    parallel.scratch_directory = std::filesystem::temp_directory_path().string();
+    parallel.should_spill = [] { return true; };
+    trained = 0;
     state.pot = 60;
+    compare(1);
+    if (!parallel.disk_bytes || parallel.disk_bytes != parallel.strategy_bytes)
+        throw std::runtime_error("Missing disk-backed tree data");
+    compare(2);
+    parallel.should_spill = [] {
+        static int checks = 0;
+        return ++checks > 1;
+    };
+    trained = 0;
+    state.pot = 55;
+    compare(2);
+    if (!parallel.disk_bytes || parallel.disk_bytes >= parallel.strategy_bytes)
+        throw std::runtime_error("Expected a mixed RAM and disk tree");
+    parallel.should_spill = nullptr;
+    trained = 0;
+    state.pot = 50;
     compare(2); // A tree rebuild must also rebuild the saved job frontier.
 }
 

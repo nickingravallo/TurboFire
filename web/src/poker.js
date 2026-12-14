@@ -65,7 +65,7 @@ export function randomBoard() {
 }
 
 export async function sessionRequest(route, session, path) {
-  const response = await (window.solverRequest ?? fetch)(`/api/${route}`, {
+  const response = await fetch(`/api/${route}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ session, path }),

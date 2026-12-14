@@ -16,9 +16,25 @@ __pycache__/
 venv/
 .env
 .env.*
+!.env.example
 .cursor/
 .vscode/
 .DS_Store
 !/solver/omp/
 
 node_modules/
+/web/.vite/
+/web/coverage/
+npm-debug.log*
+
+xcuserdata/
+*.xcuserstate
+DerivedData/
+/ios/build/
+/ios/.build/
+*.xcresult/
+*.xcarchive/
+*.dSYM/
+*.ipa
+*.mobileprovision
+*.p12

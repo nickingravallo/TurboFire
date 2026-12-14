@@ -7,27 +7,39 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		42222EB21B60A7EB6EEDE2CC /* site in Resources */ = {isa = PBXBuildFile; fileRef = 06E561EB1B08C90192BB7969 /* site */; };
 		63BA9C2DC583D6B718A2871D /* TurboFire.swift in Sources */ = {isa = PBXBuildFile; fileRef = F63F24C8C4940EBD3852B003 /* TurboFire.swift */; };
 		6E2DC01C095F763F80359A37 /* Engine.mm in Sources */ = {isa = PBXBuildFile; fileRef = 310AC2A1D6B044829C2B46DA /* Engine.mm */; };
 		7136AE2ED88099068039BEA5 /* hands.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 964B2C72C033C631F6859A1D /* hands.cpp */; };
 		8C37E7368F0F588F23300188 /* chance.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F3579B955B0F5F1BDEAE278D /* chance.cpp */; };
+		9656B671F562685B08A8ADD2 /* Model.swift in Sources */ = {isa = PBXBuildFile; fileRef = A775EB3A3F5DDDA2CA0DDD44 /* Model.swift */; };
 		A6E45BD9C10CE19B843F1A0E /* HandEvaluator.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 47E1097CAE29E252CA7AC8CE /* HandEvaluator.cpp */; };
 		AF86E6BBE555132C384F4979 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9A803211A969B86476660E6E /* Assets.xcassets */; };
+		BAA663B0647209AC4824C07A /* SolverLogo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 251CF6AD643994D033550301 /* SolverLogo.swift */; };
+		BCBFB4B667C7B992144FA396 /* hu_bb_vs_sb in Resources */ = {isa = PBXBuildFile; fileRef = E14B49F8A5D0888DDFC66D37 /* hu_bb_vs_sb */; };
 		CFB2F90980FB08AB80CF8953 /* evaluator.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B1CCCD433A458A38C854A2D7 /* evaluator.cpp */; };
 		D5777D7BA7F64F5B3DEAD55A /* solver.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6B529409F12E6DD4C11D7C5C /* solver.cpp */; };
+		D87F9960282315EA00EC94DD /* SolverScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 619EBAFAD3FA292234FCD38B /* SolverScreen.swift */; };
 		F026BFF9938C4FA8E4B256F0 /* parallel.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 21425CA7E09D437C5F94E6FE /* parallel.cpp */; };
+		F2DC840133BCB49A59843A4F /* BackgroundSolve.swift in Sources */ = {isa = PBXBuildFile; fileRef = 081A0A41A0BED5BE52AC13BF /* BackgroundSolve.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		0DA69FEB7A794A8A4AC366FF /* TurboFire.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TurboFire.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		06E561EB1B08C90192BB7969 /* site */ = {isa = PBXFileReference; lastKnownFileType = folder; path = site; sourceTree = SOURCE_ROOT; };
+		081A0A41A0BED5BE52AC13BF /* BackgroundSolve.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundSolve.swift; sourceTree = "<group>"; };
+		0DA69FEB7A794A8A4AC366FF /* TurboFire.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = TurboFire.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		21425CA7E09D437C5F94E6FE /* parallel.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = parallel.cpp; sourceTree = "<group>"; };
+		251CF6AD643994D033550301 /* SolverLogo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolverLogo.swift; sourceTree = "<group>"; };
 		310AC2A1D6B044829C2B46DA /* Engine.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = Engine.mm; sourceTree = "<group>"; };
 		47E1097CAE29E252CA7AC8CE /* HandEvaluator.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = HandEvaluator.cpp; sourceTree = "<group>"; };
 		59F4C192FB5316EAA4FB88CE /* Engine.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Engine.h; sourceTree = "<group>"; };
+		619EBAFAD3FA292234FCD38B /* SolverScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolverScreen.swift; sourceTree = "<group>"; };
 		6B529409F12E6DD4C11D7C5C /* solver.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = solver.cpp; sourceTree = "<group>"; };
 		964B2C72C033C631F6859A1D /* hands.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = hands.cpp; sourceTree = "<group>"; };
 		9A803211A969B86476660E6E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A775EB3A3F5DDDA2CA0DDD44 /* Model.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Model.swift; sourceTree = "<group>"; };
 		B1CCCD433A458A38C854A2D7 /* evaluator.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = evaluator.cpp; sourceTree = "<group>"; };
+		E14B49F8A5D0888DDFC66D37 /* hu_bb_vs_sb */ = {isa = PBXFileReference; lastKnownFileType = folder; name = hu_bb_vs_sb; path = ../ranges/hu_bb_vs_sb; sourceTree = SOURCE_ROOT; };
 		F3579B955B0F5F1BDEAE278D /* chance.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = chance.cpp; sourceTree = "<group>"; };
 		F63F24C8C4940EBD3852B003 /* TurboFire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TurboFire.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -53,8 +65,12 @@
 			isa = PBXGroup;
 			children = (
 				9A803211A969B86476660E6E /* Assets.xcassets */,
+				081A0A41A0BED5BE52AC13BF /* BackgroundSolve.swift */,
 				59F4C192FB5316EAA4FB88CE /* Engine.h */,
 				310AC2A1D6B044829C2B46DA /* Engine.mm */,
+				A775EB3A3F5DDDA2CA0DDD44 /* Model.swift */,
+				251CF6AD643994D033550301 /* SolverLogo.swift */,
+				619EBAFAD3FA292234FCD38B /* SolverScreen.swift */,
 				F63F24C8C4940EBD3852B003 /* TurboFire.swift */,
 			);
 			path = App;
@@ -63,6 +79,8 @@
 		E770D9BE9AB620B41DFC2969 = {
 			isa = PBXGroup;
 			children = (
+				E14B49F8A5D0888DDFC66D37 /* hu_bb_vs_sb */,
+				06E561EB1B08C90192BB7969 /* site */,
 				E3E4F75EA0E4F49362F3B0A4 /* App */,
 				FD867BDE279879381BBAFC6E /* solver */,
 				44EAE2798596CCE5E678616D /* Products */,
@@ -92,7 +110,6 @@
 			buildPhases = (
 				517A7B68F2221375882FD5B9 /* Sources */,
 				D89138C5F8DC7607E9B4409C /* Resources */,
-				2D1F646A442CE374A7A62B65 /* Bundle interface */,
 			);
 			buildRules = (
 			);
@@ -112,7 +129,12 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 2720;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					BB2344B1E26E1AEE578F36A2 = {
+						DevelopmentTeam = S7ENF7XGF9;
+					};
+				};
 			};
 			buildConfigurationList = 7115953CA90ACB028A0590BB /* Build configuration list for PBXProject "TurboFire" */;
 			developmentRegion = en;
@@ -139,40 +161,24 @@
 			buildActionMask = 2147483647;
 			files = (
 				AF86E6BBE555132C384F4979 /* Assets.xcassets in Resources */,
+				BCBFB4B667C7B992144FA396 /* hu_bb_vs_sb in Resources */,
+				42222EB21B60A7EB6EEDE2CC /* site in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
-
-/* Begin PBXShellScriptBuildPhase section */
-		2D1F646A442CE374A7A62B65 /* Bundle interface */ = {
-			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-			);
-			inputPaths = (
-			);
-			name = "Bundle interface";
-			outputFileListPaths = (
-			);
-			outputPaths = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "set -e\nexport PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"\nnode build.mjs \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/site\"\n";
-		};
-/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		517A7B68F2221375882FD5B9 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F2DC840133BCB49A59843A4F /* BackgroundSolve.swift in Sources */,
 				6E2DC01C095F763F80359A37 /* Engine.mm in Sources */,
 				A6E45BD9C10CE19B843F1A0E /* HandEvaluator.cpp in Sources */,
+				9656B671F562685B08A8ADD2 /* Model.swift in Sources */,
+				BAA663B0647209AC4824C07A /* SolverLogo.swift in Sources */,
+				D87F9960282315EA00EC94DD /* SolverScreen.swift in Sources */,
 				63BA9C2DC583D6B718A2871D /* TurboFire.swift in Sources */,
 				8C37E7368F0F588F23300188 /* chance.cpp in Sources */,
 				CFB2F90980FB08AB80CF8953 /* evaluator.cpp in Sources */,
@@ -192,9 +198,10 @@
 				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
 				CODE_SIGN_ENTITLEMENTS = TurboFire.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				DEVELOPMENT_TEAM = S7ENF7XGF9;
 				GCC_OPTIMIZATION_LEVEL = 2;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -218,9 +225,10 @@
 				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
 				CODE_SIGN_ENTITLEMENTS = TurboFire.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				DEVELOPMENT_TEAM = S7ENF7XGF9;
 				GCC_OPTIMIZATION_LEVEL = 2;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -272,7 +280,6 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = S7ENF7XGF9;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
@@ -294,7 +301,6 @@
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
-				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
@@ -336,7 +342,6 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = S7ENF7XGF9;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
@@ -351,7 +356,6 @@
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
-				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;
