@@ -390,3 +390,22 @@ func TestSolvedTreeKeepsRareActionsAndRunouts(t *testing.T) {
 		}
 	}
 }
+
+func TestPotSettings(t *testing.T) {
+	t.Setenv("TURBOFIRE_THREADS", "2")
+	s := testServer(t)
+	input := strings.Replace(solveWithRunout, `"setup":{`, `"exploitabilityCheckInterval":1,"setup":{"potSettings":{"startingPot":60,"heroStack":25,"villainStack":90},`, 1)
+	call(t, s.train, input)
+	res := call(t, func(w http.ResponseWriter, r *http.Request) { s.sessionRequest(w, r, "node") }, `{"session":1,"path":[]}`)
+	var root struct {
+		Pot     int
+		Stacks  [2]int
+		Actions []struct{ Chips int }
+	}
+	if err := json.Unmarshal(res.Body.Bytes(), &root); err != nil {
+		t.Fatal(err)
+	}
+	if root.Pot != 60 || root.Stacks != [2]int{25, 90} || len(root.Actions) != 2 || root.Actions[1].Chips != 25 {
+		t.Fatalf("Unexpected pot, stacks or capped bet: %+v", root)
+	}
+}

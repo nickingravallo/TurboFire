@@ -3,6 +3,10 @@
 #include "evaluator.hpp"
 #include "parallel.hpp"
 #include <numeric>
+#include <cstring>
+#include <unistd.h>
+#include <cerrno>
+#include <sys/statvfs.h>
 #include <stdexcept>
 #include <utility>
 
@@ -45,9 +49,9 @@ struct Solver::Parallel {
 };
 
 Solver::Solver(std::array<Card,3> flop, std::vector<float> hero, std::vector<float> villain, bool share,
-               BettingConfig config, unsigned workers)
+               BettingConfig config, unsigned workers, bool compact)
     : betting(std::move(config)), ranges{std::move(hero), std::move(villain)},
-      worker_limit(workers ? workers : available_solver_cores()) {
+      range_only(compact), worker_limit(workers ? workers : available_solver_cores()) {
     for (const auto& street : betting) {
         if (street.raise_cap < 0)
             throw std::invalid_argument("Raise cap must be nonnegative");
@@ -95,6 +99,44 @@ Solver::Solver(std::array<Card,3> flop, std::vector<float> hero, std::vector<flo
     }
 }
 
+struct Solver::SpillFile {
+    int fd;
+    std::uint64_t checked_until = 0;
+
+    explicit SpillFile(std::string directory) {
+        auto path = directory + "/turbofire-XXXXXX";
+        fd = mkstemp(path.data());
+        if (fd < 0) throw std::runtime_error("Cannot create temporary tree storage.");
+        if (unlink(path.c_str()) != 0) {
+            close(fd);
+            throw std::runtime_error("Cannot unlink temporary tree storage.");
+        }
+    }
+
+    ~SpillFile() { close(fd); }
+
+    void reserve(std::uint64_t end) {
+        if (end <= checked_until) return;
+        struct statvfs info{};
+        if (fstatvfs(fd, &info) || std::uint64_t(info.f_bavail) * info.f_frsize < 256ULL * 1024 * 1024)
+            throw std::runtime_error("Not enough disk space for this tree.");
+        checked_until = end + 16 * 1024 * 1024;
+    }
+
+    void transfer(bool write, std::int64_t offset, std::vector<float>& data) const {
+        auto bytes = data.size() * sizeof(float);
+        auto ptr = reinterpret_cast<char*>(data.data());
+        while (bytes) {
+            auto count = write ? pwrite(fd, ptr, bytes, offset) : pread(fd, ptr, bytes, offset);
+            if (count < 0 && errno == EINTR) continue;
+            if (count <= 0) throw std::runtime_error("Temporary tree storage unavailable.");
+            bytes -= count;
+            ptr += count;
+            offset += count;
+        }
+    }
+};
+
 Solver::~Solver() = default;
 
 const Solver::BoardHands& Solver::hands_on_board(std::uint64_t board) {
@@ -102,7 +144,7 @@ const Solver::BoardHands& Solver::hands_on_board(std::uint64_t board) {
     auto& hands = entry->second;
     if (inserted) {
         for (int combo = 0; combo < 1326; ++combo) {
-            if (masks[combo] & board)
+            if ((masks[combo] & board) || (range_only && !ranges[0][combo] && !ranges[1][combo]))
                 continue;
             int slot = static_cast<int>(hands.combos.size());
             hands.combos.push_back(combo);
@@ -116,13 +158,14 @@ const Solver::BoardHands& Solver::hands_on_board(std::uint64_t board) {
 }
 
 std::vector<float> Solver::train(GameState state, std::optional<Card> turn, int iterations) {
-    // Reuse regrets only for the same starting tree.
     const auto layout = betting_root_key(state, turn);
     if (root_layout != layout) {
         std::atomic_store(&observed_pool, std::shared_ptr<const SolvePool>{});
         parallel.reset();
         tree_warm = false;
         root = Node{};
+        spill.reset();
+        disk_bytes = 0;
         action_nodes = 0;
         strategy_bytes = 0;
         root_layout = layout;
@@ -135,7 +178,6 @@ std::vector<float> Solver::train(GameState state, std::optional<Card> turn, int 
                 player[i] = 0;
     std::vector<float> values;
     for (int i = 0; i < iterations; ++i) {
-        // DCFR(3/2, 0, 2).
         const auto previous = static_cast<double>(iteration++);
         const double power = previous * std::sqrt(previous);
         positive_regret_discount = previous == 0 ? 1.0f : power / (power + 1.0);
@@ -145,11 +187,43 @@ std::vector<float> Solver::train(GameState state, std::optional<Card> turn, int 
     return values;
 }
 
+std::uint32_t Solver::restore_checkpoint(GameState state, const void* bytes, std::size_t size) {
+    std::uint32_t completed;
+    if (!bytes || size < sizeof(completed) || root_layout)
+        throw std::invalid_argument("Invalid starter solve");
+    std::memcpy(&completed, bytes, sizeof(completed));
+    train(state, std::nullopt, 0);
+    run_pass(state, P1, ranges, std::nullopt, Traversal::BestResponse);
+    if (spill || size - sizeof(completed) != strategy_bytes || completed >= 10000)
+        throw std::invalid_argument("Incompatible starter solve");
+    auto cursor = static_cast<const char*>(bytes) + sizeof(completed);
+    auto restore = [&](auto& visit, Node& node) -> void {
+        if (!node.data.empty()) {
+            const auto length = node.data.size() * sizeof(float);
+            std::memcpy(node.data.data(), cursor, length);
+            cursor += length;
+        }
+        for (auto& child : node.children) visit(visit, child);
+    };
+    restore(restore, root);
+    iteration = completed;
+    if (progress) progress->completed = completed * progress->per_iteration.load();
+    return completed;
+}
+
 static std::size_t subtree_visits(const Node& node) {
     std::size_t visits = 1;
     for (const auto& child : node.children)
         visits += subtree_visits(child);
     return visits;
+}
+
+std::size_t Solver::count_turn_jobs(GameState state) const {
+    if (is_chance(state)) return groups.at(-1).size();
+    std::size_t jobs = 0;
+    for (const auto& action : get_legal_actions(state))
+        jobs += count_turn_jobs(next_state(state, action));
+    return jobs;
 }
 
 void Solver::plan_jobs(GameState state, Node& node, std::optional<Card> turn) {
@@ -162,7 +236,6 @@ void Solver::plan_jobs(GameState state, Node& node, std::optional<Card> turn) {
         return;
     }
 
-    // Stop at the first deal on each betting line. Every child owns its full subtree.
     const auto& deals = groups.at(turn ? static_cast<int>(*turn) : -1);
     parallel->offsets.emplace(&node, parallel->jobs.size());
     for (std::size_t i = 0; i < deals.size(); ++i) {
@@ -176,9 +249,13 @@ void Solver::plan_jobs(GameState state, Node& node, std::optional<Card> turn) {
 std::vector<float> Solver::run_pass(GameState state, int traverser, const Reach& reach,
                                     std::optional<Card> turn, Traversal traversal) {
     if (!tree_warm) {
+        if (progress && !turn) {
+            progress->completed = 0;
+            progress->per_iteration = 2 * count_turn_jobs(state);
+        }
         phase.store(Phase::Building, std::memory_order_relaxed);
         auto values = solve(state, root, traverser, reach, turn, traversal);
-        tree_warm = true; // This pass visits every branch and fills both board caches.
+        tree_warm = true;
         return values;
     }
     const bool training = traversal == Traversal::Train;
@@ -214,7 +291,6 @@ std::vector<float> Solver::run_pass(GameState state, int traverser, const Reach&
         for (auto& job : parallel->jobs)
             job.reachable = false;
 
-    // Prepare reaches without updating ancestors. Merge after all jobs finish, in tree order.
     solve(state, root, traverser, reach, turn, traversal, Pass::Prepare);
     auto& selected = parallel->selected;
     if (!training) {
@@ -228,6 +304,7 @@ std::vector<float> Solver::run_pass(GameState state, int traverser, const Reach&
         auto& job = parallel->jobs[order[index]];
         job.values = solve(job.state, *job.node, traverser, job.reach, job.turn, traversal,
                            Pass::Subtree);
+        if (progress && training) progress->completed.fetch_add(1, std::memory_order_relaxed);
     });
     return solve(state, root, traverser, reach, turn, traversal, Pass::Merge);
 }
@@ -253,6 +330,8 @@ void Solver::write_activity(std::ostream& out, bool finished) const {
 
 std::vector<float> Solver::solve(GameState state, Node& node, int traverser,
                                  const Reach& reach, std::optional<Card> turn, Traversal traversal, Pass pass) {
+    if (progress && progress->cancelled.load(std::memory_order_relaxed))
+        throw std::runtime_error("Solve cancelled.");
     const bool prepare = pass == Pass::Prepare;
     const bool warm = pass != Pass::Serial;
     if (state.prev_act == FOLD)
@@ -265,18 +344,41 @@ std::vector<float> Solver::solve(GameState state, Node& node, int traverser,
     const auto& hands = warm ? std::as_const(board_hands).at(state.board) : hands_on_board(state.board);
     const auto& in_range = hands.in_range[state.active];
     const auto legal_count = hands.combos.size();
-    if (!warm && node.children.empty()) {
+    const auto regret_count = range_only ? in_range.size() : legal_count;
+    const auto elements = (regret_count + in_range.size()) * actions.size();
+    const bool building = !warm && node.children.empty();
+    if (building) {
+        if (should_spill && action_nodes % 128 == 0 && should_spill() && !spill)
+            spill = std::make_unique<SpillFile>(scratch_directory);
         node.children.resize(actions.size());
-        node.regret_sum.resize(legal_count * actions.size());
-        node.strategy_sum.resize(in_range.size() * actions.size());
+        if (spill) {
+            node.offset = disk_bytes;
+            disk_bytes += elements * sizeof(float);
+            spill->reserve(disk_bytes);
+        } else {
+            node.data.resize(elements);
+        }
         ++action_nodes;
-        strategy_bytes += (node.regret_sum.size() + node.strategy_sum.size()) * sizeof(float);
+        strategy_bytes += elements * sizeof(float);
     }
     const bool training = traversal == Traversal::Train;
     const bool best_response = !training && traverser == state.active;
     const bool prune_zero_reach = !training && !best_response && tree_warm;
-    const auto strategy = training ? get_strategy(actions.size(), legal_count, node.regret_sum)
+    std::vector<float> temporary;
+    if (training && node.offset >= 0) {
+        temporary.resize(elements);
+        if (!building) spill->transfer(false, node.offset, temporary);
+    }
+    auto& data = node.offset >= 0 ? temporary : node.data;
+    auto strategy = training ? get_strategy(actions.size(), regret_count, data)
         : best_response ? std::vector<float>{} : average_strategy(node, hands, state.active, actions.size());
+    if (training && regret_count != legal_count) {
+        std::vector<float> expanded(legal_count * actions.size(), 1.0f / actions.size());
+        for (std::size_t a = 0; a < actions.size(); ++a)
+            for (std::size_t j = 0; j < regret_count; ++j)
+                expanded[a * legal_count + in_range[j]] = strategy[a * regret_count + j];
+        strategy.swap(expanded);
+    }
     std::vector<std::vector<float>> child_values;
     if (!prepare && training && traverser == state.active)
         child_values.resize(actions.size());
@@ -287,7 +389,6 @@ std::vector<float> Solver::solve(GameState state, Node& node, int traverser,
         if (!best_response)
             for (std::size_t slot = 0; slot < legal_count; ++slot)
                 next[state.active][hands.combos[slot]] *= strategy[offset + slot];
-        // The best responder can deviate from its own strategy. Only prune its opponent's zero reach.
         if (prune_zero_reach && std::none_of(next[state.active].begin(), next[state.active].end(),
                                             [](float weight) { return weight != 0; }))
             continue;
@@ -305,23 +406,25 @@ std::vector<float> Solver::solve(GameState state, Node& node, int traverser,
             child_values[a] = std::move(child);
     }
     if (!child_values.empty()) {
-        const float average_weight = static_cast<float>(double(iteration) * iteration); // Normalized weights are proportional to t².
+        const float average_weight = static_cast<float>(double(iteration) * iteration);
         for (std::size_t a = 0; a < actions.size(); ++a) {
             const auto& action_values = child_values[a];
             const auto offset = a * legal_count;
-            for (std::size_t slot = 0; slot < legal_count; ++slot) {
-                int combo = hands.combos[slot];
-                auto& regret = node.regret_sum[offset + slot];
+            for (std::size_t j = 0; j < regret_count; ++j) {
+                int combo = hands.combos[range_only ? in_range[j] : j];
+                auto& regret = data[a * regret_count + j];
                 const float delta = action_values[combo] - values[combo];
                 regret = regret * (regret > 0 ? positive_regret_discount : 0.5f) + delta;
             }
             for (std::size_t j = 0; j < in_range.size(); ++j) {
                 int slot = in_range[j];
-                node.strategy_sum[a * in_range.size() + j] +=
+                data[regret_count * actions.size() + a * in_range.size() + j] +=
                     average_weight * reach[traverser][hands.combos[slot]] * strategy[offset + slot];
             }
         }
     }
+    if (node.offset >= 0 && (building || !child_values.empty()))
+        spill->transfer(true, node.offset, temporary);
     return values;
 }
 
@@ -361,6 +464,8 @@ std::vector<float> Solver::chance(GameState state, Node& node, int traverser,
             Reach next_reach;
             deal_reach(next_reach, reach, next.board, denominator);
             child = solve(next, node.children[index], traverser, next_reach, turn.value_or(deal.card), traversal, pass);
+            if (progress && !turn && traversal == Traversal::Train)
+                progress->completed.fetch_add(1, std::memory_order_relaxed);
         }
         for (const auto& physical : deal.deals) {
             const auto& mapping = std::as_const(permutations).at(physical.to_representative);
@@ -384,18 +489,28 @@ double Solver::exploitability(GameState state, double mass) {
     return std::max(0.0, total / (2 * mass));
 }
 
+const float* Solver::strategy_sums(const Node& node, std::size_t regrets, std::size_t count,
+                                   std::vector<float>& temporary) const {
+    if (node.offset < 0) return node.data.data() + regrets;
+    temporary.resize(count);
+    spill->transfer(false, node.offset + regrets * sizeof(float), temporary);
+    return temporary.data();
+}
+
 std::vector<float> Solver::average_strategy(const Node& node, const BoardHands& hands,
                                             int player, std::size_t actions) const {
     const auto count = hands.combos.size();
     const auto& slots = hands.in_range[player];
+    std::vector<float> temporary;
+    const auto sums = strategy_sums(node, (range_only ? slots.size() : count) * actions, slots.size() * actions, temporary);
     std::vector<float> strategy(count * actions, 1.0f / actions);
     for (std::size_t j = 0; j < slots.size(); ++j) {
         double total = 0;
         for (std::size_t a = 0; a < actions; ++a)
-            total += node.strategy_sum[a * slots.size() + j];
+            total += sums[a * slots.size() + j];
         if (total > 0)
             for (std::size_t a = 0; a < actions; ++a)
-                strategy[a * count + slots[j]] = node.strategy_sum[a * slots.size() + j] / total;
+                strategy[a * count + slots[j]] = sums[a * slots.size() + j] / total;
     }
     return strategy;
 }
@@ -406,7 +521,54 @@ bool Solver::is_chance(const GameState& state) const {
         ((state.p1stack == 0 || state.p2stack == 0) && state.p1commit == state.p2commit));
 }
 
-void Solver::write_view(std::ostream& out, GameState state, const std::vector<int>& path) {
+int Solver::hand_index(int combo) const {
+    auto [first, second] = cards[combo];
+    int high = 12 - std::max(first % 13, second % 13);
+    int low = 12 - std::min(first % 13, second % 13);
+    bool suited = first / 13 == second / 13;
+    return suited ? 13 * high + low : 13 * low + high;
+}
+
+void Solver::write_showdown(std::ostream& out, std::uint64_t board, const Reach& reach) {
+    struct Outcome {
+        double hero = 0, villain = 0;
+        void add(int comparison, double weight) {
+            hero += comparison > 0 ? weight : comparison == 0 ? weight / 2 : 0;
+            villain += comparison < 0 ? weight : comparison == 0 ? weight / 2 : 0;
+        }
+    };
+    std::array<Outcome, 169> outcomes{};
+    Outcome overall;
+    const auto& order = showdown_order(board);
+    for (auto [hero_rank, hero] : order) {
+        if (!reach[P1][hero]) continue;
+        int h = hand_index(hero);
+        for (auto [villain_rank, villain] : order) {
+            if (!reach[P2][villain] || (masks[hero] & masks[villain])) continue;
+            double mass = double(reach[P1][hero]) * reach[P2][villain];
+            int v = hand_index(villain);
+            int result = hero_rank - villain_rank;
+            overall.add(result, mass);
+            outcomes[h].add(result, mass);
+            if (v != h) outcomes[v].add(result, mass);
+        }
+    }
+    auto write_share = [&](const Outcome& result) {
+        double total = result.hero + result.villain;
+        if (total > 0) out << result.hero / total;
+        else out << "null";
+    };
+    out << ",\"showdown\":{\"overall\":";
+    write_share(overall);
+    out << ",\"hands\":[";
+    for (std::size_t i = 0; i < outcomes.size(); ++i) {
+        if (i) out << ',';
+        write_share(outcomes[i]);
+    }
+    out << "]}";
+}
+
+void Solver::write_view(std::ostream& out, GameState state, const std::vector<int>& path, bool include_showdown) {
     if (!root_layout)
         throw std::logic_error("Train before viewing the tree");
     const Node* node = &root;
@@ -485,6 +647,8 @@ void Solver::write_view(std::ostream& out, GameState state, const std::vector<in
     }
 
     const auto& hands = hands_on_board(state.board);
+    if (include_showdown && !deal && actions.empty() && state.prev_act != FOLD)
+        write_showdown(out, state.board, reach);
     std::array<std::array<double, 169>, 2> weights{};
     std::vector<std::array<double, 169>> breakdown(actions.size());
     std::vector<double> totals(actions.size());
@@ -492,12 +656,9 @@ void Solver::write_view(std::ostream& out, GameState state, const std::vector<in
         : average_strategy(*node, hands, state.active, actions.size());
     for (std::size_t j = 0; j < hands.combos.size(); ++j) {
         int combo = hands.combos[j];
-        auto [first, second] = cards[combo];
-        int high = 12 - std::max(first % 13, second % 13);
-        int low = 12 - std::min(first % 13, second % 13);
-        bool suited = first / 13 == second / 13;
-        int index = suited ? 13 * high + low : 13 * low + high;
-        double capacity = high == low ? 6 : suited ? 4 : 12;
+        int index = hand_index(combo);
+        int row = index / 13, column = index % 13;
+        double capacity = row == column ? 6 : row < column ? 4 : 12;
         for (int player : {P1, P2})
             weights[player][index] += reach[player][combo] / capacity;
         for (std::size_t a = 0; a < actions.size(); ++a) {
@@ -584,12 +745,15 @@ void Solver::write_node(std::ostream& out, GameState state, const Node& node,
         return;
     }
 
-    const auto combos = hands_on_board(state.board).in_range[state.active].size();
+    const auto& board = hands_on_board(state.board);
+    const auto combos = board.in_range[state.active].size();
+    std::vector<float> temporary;
+    const auto sums = strategy_sums(node, (range_only ? combos : board.combos.size()) * actions.size(), combos * actions.size(), temporary);
     std::vector<double> totals(actions.size());
     double total = 0;
     for (std::size_t i = 0; i < actions.size(); ++i) {
         for (std::size_t j = 0; j < combos; ++j)
-            totals[i] += node.strategy_sum[i * combos + j];
+            totals[i] += sums[i * combos + j];
         total += totals[i];
     }
     const bool facing_bet = state.p1commit != state.p2commit;
@@ -618,7 +782,7 @@ const std::vector<std::pair<int,int>>& Solver::showdown_order(std::uint64_t boar
     auto& order = rankings[board];
     if (order.empty()) {
         for (int i = 0; i < 1326; ++i)
-            if (!(masks[i] & board))
+            if (!(masks[i] & board) && (!range_only || ranges[0][i] || ranges[1][i]))
                 order.emplace_back(evaluate_board(masks[i], board), i);
         std::sort(order.begin(), order.end());
     }

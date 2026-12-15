@@ -37,7 +37,7 @@ static std::vector<double> sizes_from_arg(const char* arg) {
 
 int main(int argc, char** argv) {
     try {
-        bool worker = (argc == 12 || argc == 13) && std::string(argv[4]) == "--worker";
+        bool worker = (argc == 12 || argc == 13 || argc == 15 || argc == 16) && std::string(argv[4]) == "--worker";
         bool export_tree = argc == 10 && std::string(argv[4]) == "--tree";
         bool custom = worker || export_tree;
         if (argc > 4 && !custom)
@@ -62,8 +62,24 @@ int main(int argc, char** argv) {
         GameState state{};
         state.prev_act = NONE;
         state.street = worker ? FLOP : board.size() / 2 - 3;
-        state.pot = 40;
-        state.p1stack = state.p2stack = 80;
+        if (worker && argc >= 15) {
+            auto chips = [](std::string_view arg) {
+                int value;
+                const auto end = arg.data() + arg.size();
+                const auto parsed = std::from_chars(arg.data(), end, value);
+                if (parsed.ec != std::errc{} || parsed.ptr != end || value <= 0)
+                    throw std::invalid_argument("Expected a positive chip count");
+                return value;
+            };
+            state.pot = chips(argv[argc - 3]);
+            state.p1stack = chips(argv[argc - 2]);
+            state.p2stack = chips(argv[argc - 1]);
+            if (std::int64_t(state.pot) + state.p1stack + state.p2stack > INT32_MAX)
+                throw std::invalid_argument("Chip total too large");
+        } else {
+            state.pot = 40;
+            state.p1stack = state.p2stack = 80;
+        }
         for (std::size_t i = 0; i < board.size(); i += 2) {
             auto rank = std::string("23456789TJQKA").find(board[i]);
             auto suit = std::string("shdc").find(board[i+1]);
@@ -114,7 +130,7 @@ int main(int argc, char** argv) {
             double target = std::stod(argv[10]);
             const std::filesystem::path stop = argv[11];
             std::uint64_t check_interval = 3;
-            if (argc == 13) {
+            if (argc == 13 || argc == 16) {
                 const std::string_view arg(argv[12]);
                 const auto end = arg.data() + arg.size();
                 const auto parsed = std::from_chars(arg.data(), end, check_interval);

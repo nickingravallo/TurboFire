@@ -1,6 +1,6 @@
 import exampleHero from '../../ranges/hu_bb_vs_sb/bb_3bet.csv?raw';
 import exampleVillain from '../../ranges/hu_bb_vs_sb/sb_call_3bet.csv?raw';
-import { defaultExploitabilityCheckInterval, handGrid, isCard, parseRange, players } from './poker';
+import { defaultExploitabilityCheckInterval, defaultPotSettings, potTotal, handGrid, isCard, parseRange, players } from './poker';
 
 const storageKey = 'turbofire.settings.v1';
 const handClasses = new Set(handGrid.flat());
@@ -20,15 +20,14 @@ export function readSettings() {
   let saved;
   try {
     saved = JSON.parse(window.localStorage.getItem(storageKey));
-  } catch {
-    // Storage can be unavailable, including in private browsing.
-  }
+  } catch {}
   const settings = {
     board: ['', '', '', '', ''],
     ranges: { ...defaultRanges },
     bets: { hero: defaultBets, villain: defaultBets },
     raise: '2.5',
-    target: '0.25',
+    potSettings: defaultPotSettings,
+    target: '2',
     rareActionCutoff: '2',
     exploitabilityCheckInterval: String(defaultExploitabilityCheckInterval),
   };
@@ -55,6 +54,7 @@ export function readSettings() {
       settings.bets[player] = sizes;
     }
   }
+  if (saved.potSettings && potTotal(saved.potSettings) !== null) settings.potSettings = saved.potSettings;
   if (saved.raise === '' || (numericInput(saved.raise) && Number(saved.raise) > 1)) settings.raise = saved.raise;
   if (numericInput(saved.target) && Number(saved.target) >= 0) settings.target = saved.target;
   if (saved.rareActionCutoff === '' || (numericInput(saved.rareActionCutoff)
@@ -71,7 +71,5 @@ export function readSettings() {
 export function saveSettings(settings) {
   try {
     window.localStorage.setItem(storageKey, JSON.stringify(settings));
-  } catch {
-    // Settings still work for the current session.
-  }
+  } catch {}
 }

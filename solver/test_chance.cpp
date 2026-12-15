@@ -4,7 +4,6 @@
 #include <sstream>
 #include <stdexcept>
 
-// Facing an all-in on the river leaves exactly two actions at a single node.
 static void check_compact_storage(const std::array<turbofire::Card, 3>& flop, GameState state) {
     state.street = RIVER;
     state.board |= Hands::card_bit(35);
@@ -14,8 +13,8 @@ static void check_compact_storage(const std::array<turbofire::Card, 3>& flop, Ga
     state.pot = 60;
 
     std::vector<float> hero(1326), villain(1326);
-    constexpr int hero_combo = 35 * (103 - 35) / 2; // Cards 35 and 36.
-    hero[hero_combo] = 1; // Blocked by the river.
+    constexpr int hero_combo = 35 * (103 - 35) / 2;
+    hero[hero_combo] = 1;
     villain.back() = 1;
     Solver solver(flop, hero, villain, true);
     auto check = [&](int in_range) {
@@ -29,9 +28,8 @@ static void check_compact_storage(const std::array<turbofire::Card, 3>& flop, Ga
             throw std::runtime_error("Expected values for board-compatible hands outside the range");
     };
     check(0);
-    check(0); // Continuing the solve must reuse its allocations.
+    check(0);
 
-    // Unblock hero's combo and reuse the solver with a different starting board.
     state.board ^= Hands::card_bit(35) | Hands::card_bit(15);
     check(1);
 }
@@ -76,13 +74,13 @@ static void check_betting_config() {
         if (amounts != expected)
             throw std::runtime_error("Incorrect configured bet or raise amounts");
     };
-    check({20}); // Default flop.
+    check({20});
     state.street = TURN;
     check({});
     state.prev_act = RAISE;
     state.p2commit = state.last_raise = 10;
     state.raises = 1;
-    check({20, 30, 80}); // Minimum raise and effective-stack limits.
+    check({20, 30, 80});
     state.raises = 3;
     check({});
 
@@ -123,8 +121,6 @@ static void check_discounted_cfr() {
     solver.exploitability(state, 36);
     solver.train(state, turn, 1);
 
-    // Hero plays uniformly, then bets pot, then splits 2:1 between half-pot and pot.
-    // The discount halves the first positive regret, and the three strategies weigh 1, 4, and 9.
     std::ostringstream view;
     solver.write_view(view, state, {});
     const auto json = view.str();
@@ -148,10 +144,26 @@ static void check_parallel_traversal(const std::array<turbofire::Card, 3>& flop,
     state.p1stack = state.p2stack = 80;
     Solver serial(flop, hero, villain, true, config, 1);
     Solver parallel(flop, hero, villain, true, config, 4);
+    Solver compact(flop, hero, villain, true, config, 4, true);
+    compact.progress = std::make_shared<SolveProgress>();
+    int trained = 0;
 
     auto compare = [&](int iterations) {
         const auto expected = serial.train(state, std::nullopt, iterations);
         const auto actual = parallel.train(state, std::nullopt, iterations);
+        compact.should_spill = parallel.should_spill;
+        compact.scratch_directory = parallel.scratch_directory;
+        const auto reduced = compact.train(state, std::nullopt, iterations);
+        trained += iterations;
+        if (compact.progress->per_iteration == 0 ||
+            compact.progress->completed != trained * compact.progress->per_iteration)
+            throw std::runtime_error("Incorrect solve progress");
+        if (compact.strategy_bytes >= serial.strategy_bytes ||
+            compact.exploitability(state, 1) != serial.exploitability(state, 1))
+            throw std::runtime_error("Range-only storage or best response mismatch");
+        for (int i = 0; i < 1326; ++i)
+            if (hero[i] && reduced[i] != expected[i])
+                throw std::runtime_error("Range-only training changed an in-range value");
         if (actual != expected || parallel.action_nodes != serial.action_nodes ||
             parallel.strategy_bytes != serial.strategy_bytes)
             throw std::runtime_error("Parallel training differs from serial training");
@@ -160,13 +172,36 @@ static void check_parallel_traversal(const std::array<turbofire::Card, 3>& flop,
         std::ostringstream serial_view, parallel_view;
         serial.write_view(serial_view, state, {0, 0, 12});
         parallel.write_view(parallel_view, state, {0, 0, 12});
+        std::ostringstream compact_view;
+        compact.write_view(compact_view, state, {0, 0, 12});
+        if (serial_view.str() != compact_view.str())
+            throw std::runtime_error("Range-only training changed a branch");
         if (serial_view.str() != parallel_view.str())
             throw std::runtime_error("Parallel training produced a different strategy view");
     };
     compare(1);
     compare(2);
+    parallel.scratch_directory = std::filesystem::temp_directory_path().string();
+    parallel.should_spill = [] { return true; };
+    trained = 0;
     state.pot = 60;
-    compare(2); // A tree rebuild must also rebuild the saved job frontier.
+    compare(1);
+    if (!parallel.disk_bytes || parallel.disk_bytes != parallel.strategy_bytes)
+        throw std::runtime_error("Missing disk-backed tree data");
+    compare(2);
+    parallel.should_spill = [] {
+        static int checks = 0;
+        return ++checks > 1;
+    };
+    trained = 0;
+    state.pot = 55;
+    compare(2);
+    if (!parallel.disk_bytes || parallel.disk_bytes >= parallel.strategy_bytes)
+        throw std::runtime_error("Expected a mixed RAM and disk tree");
+    parallel.should_spill = nullptr;
+    trained = 0;
+    state.pot = 50;
+    compare(2);
 }
 
 int main() {
