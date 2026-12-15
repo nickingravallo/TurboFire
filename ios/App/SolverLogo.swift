@@ -6,6 +6,7 @@ struct LogoMotion: Equatable {
     let started: TimeInterval
     let initialTurns: Double
     let initialTilt: Double
+    static let turnsPerSecond = 0.25
     static let finale = 2.15
     static let settle = 0.16
     static let flight = 0.88
@@ -33,8 +34,8 @@ struct LogoMotion: Equatable {
     func turns(at now: TimeInterval) -> Double {
         let seconds = max(0, now - started)
         switch phase {
-        case .spinning: return initialTurns + seconds / 4
-        case .fast: return initialTurns + seconds / 2
+        case .spinning: return initialTurns + seconds * Self.turnsPerSecond
+        case .fast: return initialTurns + seconds * Self.turnsPerSecond * 2
         case .completing:
             let t = min(1, seconds / Self.finale)
             let eased = t * t * (3 - 2 * t)
@@ -46,17 +47,69 @@ struct LogoMotion: Equatable {
     }
 }
 
+struct LogoRotation: Equatable {
+    var origin = 0.0
+    var distance = 0.0
+    var started = 0.0
+    var duration = 0.0
+    var tapped = false
+
+    func turns(at now: Double) -> Double {
+        guard duration > 0 else { return origin }
+        let t = min(1, max(0, (now - started) / duration))
+        let remaining = 1 - t
+        let eased = tapped ? t * t * (3 - 2 * t) : 1 - remaining * remaining * remaining
+        return origin + distance * eased
+    }
+
+    static func coast(from origin: Double, velocity: Double, at now: Double) -> Self {
+        let speed = min(8, max(-8, velocity))
+        let duration = min(1.65, 0.48 + abs(speed) * 0.22)
+        return Self(origin: origin, distance: speed * duration / 3, started: now, duration: duration)
+    }
+}
+
 struct SolverLogo: View {
     let motion: LogoMotion
     let side: CGFloat
     let top: CGFloat
     let reduced: Bool
+    @Binding var rotation: LogoRotation
+    @GestureState private var dragging = false
+    @State private var grab: Double?
+    @State private var heldTurns = 0.0
+
+    private func spin() {
+        let now = ProcessInfo.processInfo.systemUptime
+        rotation = LogoRotation(origin: rotation.turns(at: now), distance: 1, started: now, duration: 0.82, tapped: true)
+    }
+
+    private var gesture: some Gesture {
+        DragGesture(minimumDistance: 4, coordinateSpace: .global)
+            .updating($dragging) { _, active, _ in active = true }
+            .onChanged { value in
+                let now = ProcessInfo.processInfo.systemUptime
+                let start = grab ?? (motion.turns(at: now) + rotation.turns(at: now))
+                grab = start
+                heldTurns = start + value.translation.width / (side * 1.6)
+            }
+            .onEnded { value in
+                guard let start = grab else { return }
+                let now = ProcessInfo.processInfo.systemUptime
+                let scale = side * 1.6
+                let offset = start + value.translation.width / scale - motion.turns(at: now)
+                rotation = .coast(from: offset, velocity: value.velocity.width / scale, at: now)
+                grab = nil
+            }
+            .exclusively(before: TapGesture().onEnded { spin() })
+    }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: reduced || motion.phase == .idle || motion.phase == .paused)) { _ in
+        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: reduced || (rotation.duration == 0 && (motion.phase == .idle || motion.phase == .paused)))) { _ in
             let now = ProcessInfo.processInfo.systemUptime
             let elapsed = max(0, now - motion.started)
-            let degrees = reduced ? 0 : motion.turns(at: now) * 360
+            let turns = grab == nil ? motion.turns(at: now) + rotation.turns(at: now) : heldTurns
+            let degrees = reduced ? 0 : turns * 360
             if motion.transitioning && elapsed >= motion.shatterTime && !reduced {
                 let fraction = min(1, (elapsed - motion.shatterTime) / LogoMotion.flight)
                 LogoFragments(side: side, top: top, fraction: fraction, angle: degrees * .pi / 180)
@@ -66,12 +119,34 @@ struct SolverLogo: View {
                     .frame(width: side, height: side)
                     .rotation3DEffect(.degrees(degrees), axis: (0, 1, 0), perspective: 0.32)
                     .rotation3DEffect(.degrees(reduced ? 0 : -10 * motion.tilt(at: now)), axis: (1, 0, 0), perspective: 0.32)
+                    .frame(width: side, height: side)
+                    .contentShape(Rectangle())
+                    .gesture(gesture)
+                    .accessibilityLabel("TurboFire is a free poker solver")
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { spin() }
                     .padding(.top, top)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
         }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        .onChange(of: dragging) { _, active in
+            if !active, grab != nil {
+                rotation = LogoRotation(origin: heldTurns - motion.turns(at: ProcessInfo.processInfo.systemUptime))
+                grab = nil
+            }
+        }
+        .task(id: rotation) {
+            let movement = rotation
+            guard movement.duration > 0 else { return }
+            let end = movement.started + movement.duration
+            do { try await Task.sleep(for: .seconds(max(0, end - ProcessInfo.processInfo.systemUptime))) }
+            catch { return }
+            if rotation == movement {
+                rotation = LogoRotation(origin: (movement.origin + movement.distance).truncatingRemainder(dividingBy: 1))
+            }
+        }
+        .allowsHitTesting(!reduced && !motion.transitioning)
+        .accessibilityHidden(reduced || motion.transitioning)
     }
 }
 

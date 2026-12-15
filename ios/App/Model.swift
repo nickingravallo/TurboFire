@@ -14,9 +14,14 @@ func cardName(_ id: Int) -> String {
     String([ranks[12 - id % 13], suits[id / 13]])
 }
 
-struct Problem: LocalizedError {
+struct Problem: LocalizedError, Identifiable {
+    let id = UUID()
     let errorDescription: String?
-    init(_ text: String) { errorDescription = text }
+    let section: SectionID
+    init(_ text: String, in section: SectionID = .solver) {
+        errorDescription = text
+        self.section = section
+    }
 }
 
 typealias Weights = [String: Double]
@@ -79,12 +84,46 @@ enum RangeTier: Int, Codable {
     }
 }
 
-let presets = RangeTier.device.ranges
+struct RangePreset: Sendable {
+    let weights: Weights
+    let preview: [Double]
+
+    init(_ weights: Weights) {
+        self.weights = weights
+        preview = hands.map { weights[$0] ?? 0 }
+    }
+
+    static let defaults = RangeTier.device.ranges.map(RangePreset.init)
+}
+
+struct PotSettings: Codable, Equatable {
+    var startingPot = "40"
+    var heroStack = "80"
+    var villainStack = "80"
+
+    var total: Int? {
+        guard let pot = Int32(startingPot), let hero = Int32(heroStack), let villain = Int32(villainStack),
+              pot > 0, hero > 0, villain > 0 else { return nil }
+        let sum = Int(pot) + Int(hero) + Int(villain)
+        return sum <= Int32.max ? sum : nil
+    }
+}
 
 struct Setup: Codable, Equatable {
     var rangeTier: RangeTier? = .device
+    private var defaultsVersion: Int? = 3
 
     mutating func adaptDefaults(to tier: RangeTier) {
+        if (defaultsVersion ?? 0) < 3 {
+            if ranges == Self.starterRanges, pot == PotSettings(),
+               Set(board.prefix(3)) == Set(Self.starterFlop),
+               (defaultsVersion == 2 && raise == "2" && bets == Self.starterBets) ||
+               (defaultsVersion == nil && raise.isEmpty && (bets == Self.starterBets || players.allSatisfy({ bets[$0] == ["50", "", ""] }))) {
+                bets = Self.starterBets
+                raise = Self.starterRaise
+            }
+            defaultsVersion = 3
+        }
         guard rangeTier != tier else { return }
         let previous = (rangeTier ?? .full).ranges
         let next = tier.ranges
@@ -94,39 +133,65 @@ struct Setup: Codable, Equatable {
         rangeTier = tier
     }
 
-    var ranges = ["hero": presets[0], "villain": presets[1]]
+    var ranges = starterRanges
     static func randomBoard() -> [String] {
-        Array(deck.shuffled().prefix(3)) + ["", ""]
+        Array(deck.shuffled().prefix(5))
     }
 
     var board = Setup.randomBoard()
     var boardComplete: Bool {
         board.count == 5 && board.allSatisfy(deck.contains) && Set(board).count == 5
     }
-    var bets = Dictionary(uniqueKeysWithValues: players.map { ($0, ["33","50","100"]) })
-    var raise = "2.5"
-    var target = "0.25"
+    var bets = starterBets
+    private var potSettings: PotSettings?
+    var pot: PotSettings {
+        get { potSettings ?? PotSettings() }
+        set { potSettings = newValue }
+    }
+    var raise = starterRaise
+    var target = "2"
     var rareActionCutoff = "2"
-    var exploitabilityCheckInterval = "3"
+
+    private static let starterFlop = ["Qs", "8s", "3s"]
+    private static let starterRaise = "2.5"
+    private static let starterBets = Dictionary(uniqueKeysWithValues: players.map { ($0, ["33", "52", "100"]) })
+    private static let starterRanges: [String: Weights] = [
+        "hero": "AA KK QQ JJ TT AKo AQo AKs AQs AJs",
+        "villain": "JJ TT 99 88 77 AQo AJo AQs AJs KQs"
+    ].mapValues { list in
+        Dictionary(uniqueKeysWithValues: list.split(separator: " ").map { (String($0), 1.0) })
+    }
+
+    static func starter() -> Setup {
+        var setup = Setup()
+        setup.board = starterFlop.shuffled() + deck.filter { !starterFlop.contains($0) }.shuffled().prefix(2)
+        return setup
+    }
 
     func request() throws -> [String: Any] {
         guard boardComplete else { throw Problem("Enter all five board cards.") }
         var sizes = [String: [Double]]()
         for player in players {
-            guard ranges[player]?.isEmpty == false else { throw Problem("Set a \(player) range before solving.") }
+            guard ranges[player]?.isEmpty == false else { throw Problem("Set a \(player) range before solving.", in: .ranges) }
             sizes[player] = try (bets[player] ?? []).filter { !$0.isEmpty }.map {
-                guard let value = Double($0), value.isFinite, value > 0 else { throw Problem("Bet sizes must be positive.") }
+                guard let value = Double($0), value.isFinite, value > 0 else { throw Problem("Bet sizes must be positive.", in: .actions) }
                 return value / 100
             }
         }
         let multiplier = Double(raise)
         guard raise.isEmpty || (multiplier?.isFinite == true && (multiplier ?? 0) > 1) else {
-            throw Problem("Raise multiplier must be greater than 1.")
+            throw Problem("Raise multiplier must be greater than 1.", in: .actions)
         }
-        guard let goal = Double(target), goal.isFinite, goal >= 0 else { throw Problem("Enter a nonnegative exploitability target.") }
-        guard let interval = Int(exploitabilityCheckInterval), interval > 0 else { throw Problem("Enter a positive check interval.") }
-        let setup: [String:Any] = ["ranges": ranges, "bets": sizes, "raise": multiplier as Any? ?? NSNull()]
-        return ["board": board.prefix(3).joined(), "setup": setup]
+        guard let goal = Double(target), goal.isFinite, goal >= 0 else { throw Problem("Enter a nonnegative exploitability target.", in: .settings) }
+        guard pot.total != nil, let startingPot = Int(pot.startingPot),
+              let heroStack = Int(pot.heroStack), let villainStack = Int(pot.villainStack) else {
+            throw Problem("Use positive whole numbers for the pot and stacks with a total up to 2147483647.", in: .actions)
+        }
+        let setup: [String:Any] = ["ranges": ranges, "bets": sizes, "raise": multiplier as Any? ?? NSNull(),
+                                   "startingPot": startingPot, "heroStack": heroStack, "villainStack": villainStack]
+        let starter = Set(board.prefix(3)) == Set(Self.starterFlop) && ranges == Self.starterRanges
+            && bets == Self.starterBets && multiplier == Double(Self.starterRaise) && goal == 2 && pot == PotSettings()
+        return ["board": board.prefix(3).joined(), "setup": setup, "starter": starter]
     }
 }
 
@@ -139,6 +204,11 @@ struct Move: Decodable, Identifiable {
     var title: String { chips == 0 ? label : "\(label) \(chips)" }
 }
 
+struct Showdown: Decodable {
+    let overall: Double?
+    let hands: [Double?]
+}
+
 struct Position: Decodable {
     let kind: String
     let pot: Int
@@ -148,6 +218,7 @@ struct Position: Decodable {
     let cards: [Int]?
     let actions: [Move]?
     let ranges: [[[Double]]]
+    let showdown: Showdown?
 }
 
 struct Step {
@@ -163,7 +234,20 @@ struct SolveEstimate {
     private var resumedAt: Double?
     private var pausedFor = 0.0
     private var deadline: Double?
+    private var starterStart: Double?
     private(set) var projectedIterations = 10000.0
+
+    mutating func resumeStarter(after completed: Int) {
+        projectedIterations = Double(completed + 1)
+        starterStart = activeTime(ProcessInfo.processInfo.systemUptime)
+    }
+
+    mutating func beginStarterCheck(at now: Double = ProcessInfo.processInfo.systemUptime) {
+        guard let starterStart else { return }
+        let time = activeTime(now)
+        deadline = time + (time - starterStart)
+        self.starterStart = nil
+    }
 
     private func activeTime(_ now: Double) -> Double {
         (pausedAt ?? now) - pausedFor
@@ -183,6 +267,7 @@ struct SolveEstimate {
     mutating func record(iteration: Int, exploit: Double, target: Double, interval: Int,
                          at now: Double = ProcessInfo.processInfo.systemUptime) {
         guard exploit.isFinite, iteration > (samples.last?.iteration ?? 0) else { return }
+        starterStart = nil
         let time = activeTime(now)
         let best = min(samples.last?.best ?? exploit, exploit)
         samples.append((iteration, best, time))
@@ -205,6 +290,15 @@ struct SolveEstimate {
         deadline = time + (lastCheck - n) * rate
     }
 
+    func remaining(completed: Double, at now: Double = ProcessInfo.processInfo.systemUptime) -> Double? {
+        let time = activeTime(now)
+        if let deadline { return deadline > time ? deadline - time : nil }
+        guard let starterStart else { return nil }
+        let fraction = completed - (projectedIterations - 1)
+        guard fraction > 0.05, fraction < 1 else { return nil }
+        return (time - starterStart) * (2 - fraction) / fraction
+    }
+
     func label(at now: Double = ProcessInfo.processInfo.systemUptime) -> String {
         if let resumedAt, now - resumedAt < 3 { return "Resuming..." }
         guard let deadline else { return "Estimating time remaining…" }
@@ -217,14 +311,25 @@ struct SolveEstimate {
     var setup = Setup() {
         didSet {
             UserDefaults.standard.set(try? JSONEncoder().encode(setup), forKey: "setup")
+            if let problem = error, problem.section != .solver {
+                do {
+                    _ = try setup.request()
+                    error = nil
+                } catch let next as Problem where next.section == problem.section {
+                    if next.errorDescription != problem.errorDescription { error = next }
+                } catch {
+                    self.error = nil
+                }
+            }
             var previous = oldValue
             previous.rareActionCutoff = setup.rareActionCutoff
             if previous != setup && !steps.isEmpty { clear() }
         }
     }
     var logo = LogoMotion()
+    private(set) var presets = [RangePreset]()
     var ready = false
-    var error = ""
+    var error: Problem?
     var steps = [Step]()
     var index = 0
     var running = false
@@ -233,7 +338,7 @@ struct SolveEstimate {
     }
     var finishing = false
     var loading = false
-    var resumable = false
+    var resumable: Bool { !steps.isEmpty }
     var iteration = 0
     var estimate = SolveEstimate()
     var busy: Bool { running || loading }
@@ -242,19 +347,51 @@ struct SolveEstimate {
 
     var statusLabel: String { finishing ? "Finishing" : estimate.label() }
 
-    var solveFraction: Double {
-        let completed = max(Double(iteration), engine.completedIterations())
-        return min(1, completed / estimate.projectedIterations)
+    var solveDeadline: Date? {
+        guard !paused, !finishing, let remaining = estimate.remaining(completed: engine.completedIterations()) else { return nil }
+        return Date().addingTimeInterval(remaining)
+    }
+
+    private var resumeOnReturn = false
+
+    func suspendSolve() {
+        guard running, !paused, !finishing else { return }
+        resumeOnReturn = true
+        paused = true
+        logo = LogoMotion(.paused, from: logo)
+        background?.refresh()
+    }
+
+    func returnToApp() {
+        background?.releaseProcessing()
+        if resumeOnReturn {
+            resumeOnReturn = false
+            if running && paused && !finishing {
+                paused = false
+                logo = LogoMotion(.spinning, from: logo)
+                background?.refresh()
+            }
+        }
+        dismissCompletedSolve()
+    }
+
+    func requestBackgroundProcessing() {
+        background?.requestProcessing()
+    }
+
+    func dismissCompletedSolve() {
+        if !running { endBackgroundSolve() }
     }
 
     private func beginBackgroundSolve() {
+        endBackgroundSolve()
         let job = BackgroundSolve()
         background = job
         job.begin(self)
     }
 
-    private func endBackgroundSolve(success: Bool) {
-        background?.end(success: success)
+    private func endBackgroundSolve() {
+        background?.end()
         background = nil
     }
 
@@ -262,7 +399,7 @@ struct SolveEstimate {
         guard running, !finishing else { return }
         paused.toggle()
         logo = LogoMotion(paused ? .paused : .spinning, from: logo)
-        if paused { endBackgroundSolve(success: true) }
+        if paused { endBackgroundSolve() }
         else { beginBackgroundSolve() }
     }
 
@@ -278,6 +415,8 @@ struct SolveEstimate {
 
     func restore() async {
         guard !ready else { return }
+        let preload = Task.detached(priority: .userInitiated) { RangePreset.defaults }
+        await BackgroundSolve.dismissPreviousActivities()
         var data = UserDefaults.standard.data(forKey: "setup")
         if data == nil, let url = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "site") {
             let view = WKWebView()
@@ -290,61 +429,72 @@ struct SolveEstimate {
                 data = Data(json.utf8)
             }
         }
+        presets = await preload.value
         if let data, var saved = try? JSONDecoder().decode(Setup.self, from: data),
            saved.board.count == 5, players.allSatisfy({ saved.bets[$0]?.count == 3 && saved.ranges[$0] != nil }) {
             saved.adaptDefaults(to: .device)
-            if saved.board.allSatisfy(\.isEmpty) { saved.board = Setup.randomBoard() }
+            var available = deck.filter { !saved.board.contains($0) }.shuffled()
+            for i in saved.board.indices where saved.board[i].isEmpty {
+                saved.board[i] = available.removeLast()
+            }
             setup = saved
-        } else { setup = Setup() }
+        } else { setup = Setup.starter() }
         ready = true
     }
 
     func discard() {
         let previous = logo
         clear()
-        setup.board = Array(setup.board.prefix(3)) + ["", ""]
         if previous.phase != .results { logo = LogoMotion(.discarding, from: previous) }
     }
 
     func clear() {
         logo = LogoMotion()
+        resumeOnReturn = false
         task?.cancel()
-        endBackgroundSolve(success: false)
+        endBackgroundSolve()
         task = nil
         running = false
         paused = false
         finishing = false
-        resumable = false
         steps = []
         branches = [:]
         index = 0
         iteration = 0
         estimate = SolveEstimate()
-        error = ""
+        error = nil
         engine.run(["clear":true]) { _,_ in }
     }
 
-    func start(resume: Bool = false) {
+    func start() {
+        guard !busy else { return }
+        let resume = resumable
         let request: [String:Any]
         do { request = try setup.request() }
-        catch { self.error = error.localizedDescription; return }
+        catch { self.error = error as? Problem ?? Problem(error.localizedDescription); return }
         if !resume { clear() }
         logo = LogoMotion(.spinning)
         running = true
         paused = false
         finishing = false
-        resumable = false
         steps = []
         branches = [:]
-        error = ""
+        error = nil
         beginBackgroundSolve()
         task = Task {
             do {
                 try Task.checkCancellation()
-                if !resume { _ = try await engine.run(request) }
-                let check = Int(setup.exploitabilityCheckInterval) ?? 3
+                if !resume {
+                    let completed = try await engine.run(request) as? NSNumber
+                    try Task.checkCancellation()
+                    iteration = completed?.intValue ?? 0
+                    if iteration > 0 { estimate.resumeStarter(after: iteration) }
+                }
+                let limit = (iteration / 10000 + 1) * 10000
+                let firstCheck = resume ? nil : iteration + 1
+                let check = 3
                 let target = Double(setup.target) ?? 0
-                while iteration < 10000 {
+                while iteration < limit {
                     while paused && !finishing { try await Task.sleep(for: .milliseconds(100)) }
                     try Task.checkCancellation()
                     if !finishing || iteration == 0 {
@@ -352,26 +502,33 @@ struct SolveEstimate {
                         try Task.checkCancellation()
                         iteration += 1
                     }
-                    if !finishing && iteration != 1 && iteration % check != 0 && iteration < 10000 { continue }
+                    if !finishing && iteration != firstCheck && iteration % check != 0 && iteration < limit { continue }
+                    if iteration == firstCheck { estimate.beginStarterCheck() }
                     let value = try await engine.run(["check":true]) as? NSNumber
                     try Task.checkCancellation()
                     let exploit = value?.doubleValue ?? .infinity
-                    if exploit <= target || finishing || iteration == 10000 {
-                        resumable = finishing && exploit > target && iteration < 10000
+                    if exploit <= target || finishing || iteration == limit {
                         break
                     }
                     estimate.record(iteration: iteration, exploit: exploit, target: target, interval: check)
                 }
+                finishing = true
+                background?.refresh()
                 let root = try await position([])
                 try Task.checkCancellation()
                 steps = [Step(path: [], board: setup.board.prefix(3).compactMap { deck.firstIndex(of:$0) }, node: root)]
                 index = 0
             } catch {
                 if Task.isCancelled { return }
-                self.error = error.localizedDescription
+                self.error = error as? Problem ?? Problem(error.localizedDescription)
             }
             logo = steps.isEmpty ? LogoMotion() : LogoMotion(.completing, from: logo)
-            endBackgroundSolve(success: !steps.isEmpty)
+            resumeOnReturn = false
+            if steps.isEmpty || UIApplication.shared.applicationState == .active {
+                endBackgroundSolve()
+            } else {
+                background?.end(completed: true)
+            }
             running = false
             paused = false
             if resumable { estimate.pause(true) }
@@ -387,7 +544,7 @@ struct SolveEstimate {
     func advance(_ choice: Int) {
         guard !busy else { return }
         loading = true
-        error = ""
+        error = nil
         Task {
             defer { loading = false }
             var branch = Array(steps.prefix(index+1))
@@ -408,7 +565,7 @@ struct SolveEstimate {
                 }
                 steps = branch
                 index = branch.count - 1
-            } catch { self.error = error.localizedDescription }
+            } catch { self.error = error as? Problem ?? Problem(error.localizedDescription) }
         }
     }
 }

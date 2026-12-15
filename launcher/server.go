@@ -28,15 +28,22 @@ var cardBoard = regexp.MustCompile(`^([2-9TJQKA][shdc]){3,5}$`)
 
 const ranks = "AKQJT98765432"
 
+type potSettings struct {
+	StartingPot  int32 `json:"startingPot"`
+	HeroStack    int32 `json:"heroStack"`
+	VillainStack int32 `json:"villainStack"`
+}
+
 type request struct {
 	Board                       string  `json:"board"`
 	Target                      float64 `json:"target"`
 	Iterations                  int     `json:"iterations"`
 	ExploitabilityCheckInterval *uint64 `json:"exploitabilityCheckInterval"`
 	Setup                       struct {
-		Ranges map[string]map[string]float64 `json:"ranges"`
-		Bets   map[string][]float64          `json:"bets"`
-		Raise  *float64                      `json:"raise"`
+		PotSettings *potSettings                  `json:"potSettings"`
+		Ranges      map[string]map[string]float64 `json:"ranges"`
+		Bets        map[string][]float64          `json:"bets"`
+		Raise       *float64                      `json:"raise"`
 	} `json:"setup"`
 }
 
@@ -132,6 +139,12 @@ func (r request) options() ([]string, []string, error) {
 	if len(r.Setup.Ranges) != 2 || len(r.Setup.Bets) != 2 {
 		return nil, nil, fmt.Errorf("Set ranges and bet sizes for both players")
 	}
+	if p := r.Setup.PotSettings; p != nil {
+		if p.StartingPot <= 0 || p.HeroStack <= 0 || p.VillainStack <= 0 ||
+			int64(p.StartingPot)+int64(p.HeroStack)+int64(p.VillainStack) > 2147483647 {
+			return nil, nil, fmt.Errorf("Invalid pot or stacks")
+		}
+	}
 	var files, sizes []string
 	for _, player := range []string{"hero", "villain"} {
 		var csv strings.Builder
@@ -194,6 +207,9 @@ func (s *server) start(req request, files, sizes []string) (*worker, error) {
 	args = append(args, number(req.Target), filepath.Join(dir, "stop"))
 	if req.ExploitabilityCheckInterval != nil {
 		args = append(args, strconv.FormatUint(*req.ExploitabilityCheckInterval, 10))
+	}
+	if p := req.Setup.PotSettings; p != nil {
+		args = append(args, strconv.Itoa(int(p.StartingPot)), strconv.Itoa(int(p.HeroStack)), strconv.Itoa(int(p.VillainStack)))
 	}
 	cmd := exec.Command(s.executable, args...)
 	cmd.Stderr = os.Stderr
@@ -335,7 +351,6 @@ func (s *server) stream(w http.ResponseWriter, r *http.Request, session *worker)
 	s.mu.Lock()
 	discarded := s.active != session
 	if !discarded {
-		// A pause can reach the worker just after it publishes its final result.
 		if final == nil || r.Context().Err() != nil || session.setPaused(false) != nil {
 			session.close()
 			s.active = nil

@@ -100,8 +100,16 @@ export async function extendBranch(path, choice, loadNode, preferredRunout = [])
 
 export const defaultExploitabilityCheckInterval = 3;
 
+export const defaultPotSettings = { startingPot: '40', heroStack: '80', villainStack: '80' };
+
+export function potTotal(settings) {
+  const values = Object.keys(defaultPotSettings).map((key) => Number(settings[key]));
+  const total = values.reduce((sum, value) => sum + value, 0);
+  return values.every((value) => Number.isInteger(value) && value > 0) && total <= 2147483647 ? total : null;
+}
+
 export function getSolveRequest(board, ranges, betInputs, raiseInput, targetInput,
-  checkIntervalInput = '') {
+  checkIntervalInput = '', potSettings = defaultPotSettings) {
   const flop = board.slice(0, 3);
   if (flop.some((card) => !card)) {
     throw new Error('Enter all three flop cards.');
@@ -119,6 +127,9 @@ export function getSolveRequest(board, ranges, betInputs, raiseInput, targetInpu
     }
   }
 
+  if (potTotal(potSettings) === null) {
+    throw new Error('Use positive whole numbers for the pot and stacks with a total up to 2147483647.');
+  }
   const bets = {};
   for (const [i, player] of players.entries()) {
     const sizes = betInputs[player].filter(Boolean).map(Number);
@@ -144,6 +155,10 @@ export function getSolveRequest(board, ranges, betInputs, raiseInput, targetInpu
   return {
     board: flop.join(''), target, exploitabilityCheckInterval,
     iterations: 10000,
-    setup: { ranges, bets, raise },
+    setup: { ranges, bets, raise, potSettings: {
+      startingPot: Number(potSettings.startingPot),
+      heroStack: Number(potSettings.heroStack),
+      villainStack: Number(potSettings.villainStack),
+    } },
   };
 }

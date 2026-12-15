@@ -13,7 +13,6 @@
 
 unsigned available_solver_cores();
 
-// The caller also drains the queue, so the count includes the calling thread.
 class SolvePool {
 public:
     explicit SolvePool(unsigned workers);
@@ -22,9 +21,7 @@ public:
     void write_activity(std::ostream& out) const;
 
 private:
-    // Keep each worker's snapshot on its own cache line.
     struct alignas(128) WorkerActivity {
-        // The high word counts completions. The low word is the current job, or zero.
         std::atomic<std::uint64_t> state{0};
     };
     void work(std::size_t worker);

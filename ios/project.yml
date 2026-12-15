@@ -1,4 +1,7 @@
 name: TurboFire
+settings:
+  CURRENT_PROJECT_VERSION: 2
+  MARKETING_VERSION: "1.1"
 targets:
   TurboFire:
     type: application
@@ -6,6 +9,7 @@ targets:
     deploymentTarget: "26.0"
     sources:
       - App
+      - Shared
       - path: site
         type: folder
       - path: ../ranges/hu_bb_vs_sb
@@ -18,6 +22,8 @@ targets:
           - chance.cpp
           - parallel.cpp
           - omp/HandEvaluator.cpp
+    dependencies:
+      - target: SolveWidget
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: com.turbofire.solver
       TARGETED_DEVICE_FAMILY: "1,2"
@@ -33,12 +39,37 @@ targets:
     info:
       path: Info.plist
       properties:
-        BGTaskSchedulerPermittedIdentifiers:
-          - $(PRODUCT_BUNDLE_IDENTIFIER).solve.*
-        UIBackgroundModes:
-          - processing
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
         NSSupportsLiveActivities: true
+        CFBundleURLTypes:
+          - CFBundleURLSchemes:
+              - turbofire
     entitlements:
       path: TurboFire.entitlements
       properties:
         com.apple.developer.kernel.increased-memory-limit: true
+  SolveWidget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - Island
+      - Shared
+      - path: App/Assets.xcassets/SolverLogo.imageset/TurboFire.png
+        buildPhase: resources
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.turbofire.solver.SolveWidget
+      TARGETED_DEVICE_FAMILY: "1,2"
+      SWIFT_VERSION: "5.0"
+      DEVELOPMENT_TEAM: S7ENF7XGF9
+      SKIP_INSTALL: YES
+      APPLICATION_EXTENSION_API_ONLY: YES
+    info:
+      path: Island/Info.plist
+      properties:
+        CFBundleDisplayName: TurboFire
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension

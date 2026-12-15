@@ -306,7 +306,15 @@ main {
   gap: .5rem;
   margin-bottom: .5rem;
 }
-.bet-row input, .raise-row input { padding: .45rem .5rem; width: 100%; }
+.betting hr { border: 0; border-top: 1px solid var(--line); margin: 1.5rem 0 1rem; }
+.pot-settings { display: grid; gap: .5rem; }
+.pot-settings > * {
+  display: grid;
+  grid-template-columns: 1fr 7rem;
+  align-items: center;
+}
+.pot-settings output { padding: .45rem .5rem; font-variant-numeric: tabular-nums; }
+.bet-row input, .raise-row input, .pot-settings input { padding: .45rem .5rem; width: 100%; }
 .raise-row {
   margin-top: 1.15rem;
   display: grid;

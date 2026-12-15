@@ -51,7 +51,7 @@ struct GameState {
 struct StreetBetting {
     std::vector<double> bet_pot_fractions{0.5};
     std::vector<double> raise_to_multipliers{2.5};
-    int raise_cap = 2; // Includes the opening bet.
+    int raise_cap = 2;
     std::optional<std::vector<double>> p2_bet_pot_fractions;
 };
 
@@ -59,7 +59,7 @@ using BettingConfig = std::array<StreetBetting, 3>;
 
 struct BettingAction {
     int kind;
-    int chips; // Additional chips committed by the acting player.
+    int chips;
 };
 
 inline auto betting_root_key(const GameState& s, std::optional<turbofire::Card> turn) {
@@ -90,8 +90,9 @@ public:
     ~Solver();
     std::vector<BettingAction> get_legal_actions(const GameState& state) const;
     std::vector<float> train(GameState state, std::optional<turbofire::Card> turn, int iterations);
+    std::uint32_t restore_checkpoint(GameState state, const void* bytes, std::size_t size);
     double exploitability(GameState state, double mass);
-    void write_view(std::ostream& out, GameState state, const std::vector<int>& path);
+    void write_view(std::ostream& out, GameState state, const std::vector<int>& path, bool include_showdown = false);
     void write_tree(std::ostream& out, GameState state, std::optional<turbofire::Card> turn);
     void write_activity(std::ostream& out, bool finished) const;
     std::shared_ptr<SolveProgress> progress;
@@ -109,7 +110,6 @@ private:
     };
     struct BoardHands {
         std::vector<int> combos;
-        // Indices into combos for hands with positive starting weight.
         std::array<std::vector<int>, 2> in_range;
     };
     std::map<std::uint64_t, BoardHands> board_hands;
@@ -156,6 +156,8 @@ private:
     std::vector<float> average_strategy(const Node& node, const BoardHands& hands,
                                         int player, std::size_t actions) const;
     bool is_chance(const GameState& state) const;
+    int hand_index(int combo) const;
+    void write_showdown(std::ostream& out, std::uint64_t board, const Reach& reach);
     void write_node(std::ostream& out, GameState state, const Node& node,
                     std::optional<turbofire::Card> turn);
     static GameState next_state(GameState prev, BettingAction action);

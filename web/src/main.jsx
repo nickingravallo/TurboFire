@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import CompletionWave from './CompletionWave';
 import { createRoot } from 'react-dom/client';
-import { cardAlreadyUsed, cardCode, cardId, cardLabel, defaultExploitabilityCheckInterval, getSolveRequest, isCard, normalizeCard, playerNames, players, randomBoard, sessionRequest, streets, suits } from './poker';
+import { cardAlreadyUsed, cardCode, cardId, cardLabel, defaultExploitabilityCheckInterval, getSolveRequest, isCard, normalizeCard, playerNames, players, potTotal, randomBoard, sessionRequest, streets, suits } from './poker';
 import Ranges from './Ranges';
 import Tree from './Tree';
 import { readSettings, saveSettings } from './settings';
@@ -65,7 +65,7 @@ function Board({ board, onChange, onRandom }) {
   );
 }
 
-function Actions({ bets, raise, onBetChange, onRaiseChange }) {
+function Actions({ bets, raise, potSettings, onPotChange, onBetChange, onRaiseChange }) {
   return (
     <div className="betting">
       <div className="bet-heading">Bet sizes (% pot)</div>
@@ -84,6 +84,18 @@ function Actions({ bets, raise, onBetChange, onRaiseChange }) {
         <input type="number" step="any" placeholder="–" value={raise}
           onChange={(event) => onRaiseChange(event.target.value)} />
       </label>
+      <hr />
+      <div className="bet-heading">Pot Settings</div>
+      <div className="pot-settings">
+        {Object.entries({ startingPot: 'Starting Pot', heroStack: 'Hero Stack', villainStack: 'Villain Stack' }).map(([key, label]) => (
+          <label key={key}>
+            {label}
+            <input type="number" min="1" step="1" value={potSettings[key]}
+              onChange={(event) => onPotChange(key, event.target.value)} />
+          </label>
+        ))}
+        <div>Total Pot <output>{potTotal(potSettings) ?? '–'}</output></div>
+      </div>
     </div>
   );
 }
@@ -204,6 +216,7 @@ function App() {
   const [pendingBoard, setPendingBoard] = useState(null);
   const [ranges, setRanges] = useState(settings.ranges);
   const [bets, setBets] = useState(settings.bets);
+  const [potSettings, setPotSettings] = useState(settings.potSettings);
   const [raise, setRaise] = useState(settings.raise);
   const [tree, setTree] = useState(null);
   const [target, setTarget] = useState(settings.target);
@@ -231,8 +244,8 @@ function App() {
   }, [menu]);
 
   useEffect(() => {
-    saveSettings({ board, ranges, bets, raise, target, rareActionCutoff, exploitabilityCheckInterval });
-  }, [board, ranges, bets, raise, target, rareActionCutoff, exploitabilityCheckInterval]);
+    saveSettings({ board, ranges, bets, raise, potSettings, target, rareActionCutoff, exploitabilityCheckInterval });
+  }, [board, ranges, bets, raise, potSettings, target, rareActionCutoff, exploitabilityCheckInterval]);
 
   useEffect(() => {
     if (!busy || paused) return;
@@ -275,7 +288,7 @@ function App() {
     let request;
     try {
       request = resumeId === null
-        ? getSolveRequest(board, ranges, bets, raise, target, exploitabilityCheckInterval)
+        ? getSolveRequest(board, ranges, bets, raise, target, exploitabilityCheckInterval, potSettings)
         : { session: resumeId };
     } catch (problem) {
       setError(problem.message);
@@ -442,13 +455,13 @@ function App() {
     <>
       <nav className="tabs" aria-label="Main" inert={menu}>
         {tabs.map((name) => (
-          <button type="button" key={name} aria-current={tab === name ? 'page' : undefined}
+          <button type="button" key={name} disabled={name === 'Actions' && (busy || clearing)} aria-current={tab === name ? 'page' : undefined}
             onClick={() => setTab(name)}>
             {name}
           </button>
         ))}
       </nav>
-      <button type="button" className="menu-button" aria-label={menu ? 'Close sidebar' : 'Open sidebar'}
+      <button type="button" className="menu-button" disabled={busy || clearing} aria-label={menu ? 'Close sidebar' : 'Open sidebar'}
         aria-expanded={menu} aria-controls="sidebar" onClick={() => setMenu(!menu)}>
         <span className="menu-icon" aria-hidden="true" />
       </button>
@@ -541,7 +554,10 @@ function App() {
 
         <section aria-label="Actions" hidden={tab !== 'Actions'}>
           <fieldset disabled={busy || clearing}>
-            <Actions bets={bets} raise={raise} onBetChange={(player, index, value) => {
+            <Actions bets={bets} raise={raise} potSettings={potSettings} onPotChange={(key, value) => {
+              setPotSettings((previous) => ({ ...previous, [key]: value }));
+              resetResult();
+            }} onBetChange={(player, index, value) => {
               setBets((previous) => ({
                 ...previous,
                 [player]: previous[player].map((size, i) => i === index ? value : size),

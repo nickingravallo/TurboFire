@@ -21,8 +21,6 @@ struct Session {
     Session(NSDictionary *request) {
         state.street = FLOP;
         state.prev_act = NONE;
-        state.pot = 40;
-        state.p1stack = state.p2stack = 80;
         std::array<turbofire::Card, 3> flop{};
         std::string board = [request[@"board"] UTF8String];
         for (int i = 0; i < 3; ++i) {
@@ -35,6 +33,9 @@ struct Session {
             state.board |= bit;
         }
         NSDictionary *setup = request[@"setup"];
+        state.pot = [setup[@"startingPot"] intValue];
+        state.p1stack = [setup[@"heroStack"] intValue];
+        state.p2stack = [setup[@"villainStack"] intValue];
         auto hero = combos(setup[@"ranges"][@"hero"], state.board);
         auto villain = combos(setup[@"ranges"][@"villain"], state.board);
         for (int i = 0; i < 1326; ++i) {
@@ -71,7 +72,7 @@ struct Session {
             for (NSNumber *choice in path) choices.push_back(choice.intValue);
             std::ostringstream out;
             out << std::setprecision(10);
-            solver->write_view(out, state, choices);
+            solver->write_view(out, state, choices, true);
             return [NSString stringWithUTF8String:out.str().c_str()];
         }
         if (message[@"check"])
@@ -124,6 +125,20 @@ struct Session {
             if (body[@"setup"]) {
                 self->_session = std::make_unique<Session>(body);
                 self->_session->solver->progress = progress;
+                if ([body[@"starter"] boolValue]) {
+                    NSURL *url = [NSBundle.mainBundle URLForResource:@"starter" withExtension:@"lzfse" subdirectory:@"site"];
+                    NSData *packed = url ? [NSData dataWithContentsOfURL:url] : nil;
+                    NSData *data = [packed decompressedDataUsingAlgorithm:NSDataCompressionAlgorithmLZFSE error:nil];
+                    if (data) {
+                        auto& session = *self->_session;
+                        try {
+                            value = @(session.solver->restore_checkpoint(session.state, data.bytes, data.length));
+                        } catch (const std::invalid_argument&) {
+                            self->_session = std::make_unique<Session>(body);
+                            self->_session->solver->progress = progress;
+                        }
+                    }
+                }
             } else if (!body[@"clear"]) {
                 if (!self->_session) throw std::runtime_error("Solver unavailable.");
                 value = self->_session->run(body);

@@ -4,7 +4,6 @@
 #include <sstream>
 #include <stdexcept>
 
-// Facing an all-in on the river leaves exactly two actions at a single node.
 static void check_compact_storage(const std::array<turbofire::Card, 3>& flop, GameState state) {
     state.street = RIVER;
     state.board |= Hands::card_bit(35);
@@ -14,8 +13,8 @@ static void check_compact_storage(const std::array<turbofire::Card, 3>& flop, Ga
     state.pot = 60;
 
     std::vector<float> hero(1326), villain(1326);
-    constexpr int hero_combo = 35 * (103 - 35) / 2; // Cards 35 and 36.
-    hero[hero_combo] = 1; // Blocked by the river.
+    constexpr int hero_combo = 35 * (103 - 35) / 2;
+    hero[hero_combo] = 1;
     villain.back() = 1;
     Solver solver(flop, hero, villain, true);
     auto check = [&](int in_range) {
@@ -29,9 +28,8 @@ static void check_compact_storage(const std::array<turbofire::Card, 3>& flop, Ga
             throw std::runtime_error("Expected values for board-compatible hands outside the range");
     };
     check(0);
-    check(0); // Continuing the solve must reuse its allocations.
+    check(0);
 
-    // Unblock hero's combo and reuse the solver with a different starting board.
     state.board ^= Hands::card_bit(35) | Hands::card_bit(15);
     check(1);
 }
@@ -76,13 +74,13 @@ static void check_betting_config() {
         if (amounts != expected)
             throw std::runtime_error("Incorrect configured bet or raise amounts");
     };
-    check({20}); // Default flop.
+    check({20});
     state.street = TURN;
     check({});
     state.prev_act = RAISE;
     state.p2commit = state.last_raise = 10;
     state.raises = 1;
-    check({20, 30, 80}); // Minimum raise and effective-stack limits.
+    check({20, 30, 80});
     state.raises = 3;
     check({});
 
@@ -123,8 +121,6 @@ static void check_discounted_cfr() {
     solver.exploitability(state, 36);
     solver.train(state, turn, 1);
 
-    // Hero plays uniformly, then bets pot, then splits 2:1 between half-pot and pot.
-    // The discount halves the first positive regret, and the three strategies weigh 1, 4, and 9.
     std::ostringstream view;
     solver.write_view(view, state, {});
     const auto json = view.str();
@@ -205,7 +201,7 @@ static void check_parallel_traversal(const std::array<turbofire::Card, 3>& flop,
     parallel.should_spill = nullptr;
     trained = 0;
     state.pot = 50;
-    compare(2); // A tree rebuild must also rebuild the saved job frontier.
+    compare(2);
 }
 
 int main() {

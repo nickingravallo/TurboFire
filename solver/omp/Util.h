@@ -10,16 +10,13 @@
 #include <intrin.h>
 #endif
 
-// Detect x64.
 #if defined(__amd64) || defined(_M_X64)
     #define OMP_X64 1
 #endif
 
-// Detect SSE2/SSE4.
 #ifndef OMP_SSE2
     #if (__SSE2__ || (_MSC_VER && (_M_X64 || _M_IX86_FP >= 2)))
         #define OMP_SSE2 1
-        // MSVC has no way to distuingish between SSE2/SSE4, so we only enable SSE4 there with AVX.
         #define OMP_SSE4 (__SSE4_1__ || (_MSC_VER && __AVX__))
     #endif
 #endif
@@ -95,38 +92,30 @@ inline unsigned bitCount(unsigned long long x)
     #define OMP_ALIGNOF(x) alignof(x)
 #endif
 
-// Allocates aligned memory.
 static inline void* alignedNew(size_t size, unsigned alignment)
 {
-    // Alignment must be nonzero power of two.
     omp_assert(alignment && !(alignment & (alignment - 1)));
 
     if (alignment < OMP_ALIGNOF(void*))
         alignment = OMP_ALIGNOF(void*);
 
-    // Allocate enough memory so that we can find an aligned block inside it.
     char* pwrapper = (char*)::operator new(size + alignment);
     if (!pwrapper)
         return nullptr;
 
-    // Find next aligned pointer.
     char* p = pwrapper + alignment;
     p -= reinterpret_cast<uintptr_t>(p) & (alignment - 1);
 
-    // Save the original pointer before the start of the aligned block. (Needed for dealloc.)
     reinterpret_cast<char**>(p)[-1] = pwrapper;
 
     return p;
 }
 
-// Deallocates memory allocated by alignedNew().
 static inline void alignedDelete(void* p)
 {
     ::operator delete(static_cast<char**>(p)[-1]);
 }
 
-// Custom allocator that guarantees correct aligment inside standard containers for objects
-// that have alignment greater than std::max_align_t.
 template<class T>
 class AlignedAllocator
 {
@@ -168,7 +157,6 @@ public:
         return false;
     }
 
-    // The following stuff should not be needed but some compilers aren't fully compatible.
 
     typedef T* pointer;
     typedef const T* const_pointer;
@@ -200,11 +188,6 @@ public:
     }
 };
 
-// Specializes std::allocator for TYPE and pair<T,TYPE>. This is for convenience so that it's
-// not necessary to specify a custom allocator as a template argument for STL containers.
-// It's a bit of a hack, because the specialization isn't fully conformant (rebind isn't
-// symmetric). allocator_traits is specialized to fix some issues caused by that.
-// On x64 the allocator isn't needed because default allocation is typically 16-byte aligned.
 #if OMP_SSE2 && !OMP_X64
 #define OMP_ALIGNED_STD_ALLOCATOR(TYPE) \
     namespace std { \
@@ -236,4 +219,4 @@ public:
 
 }
 
-#endif // OMP_UTIL_H
+#endif
