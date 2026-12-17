@@ -1,5 +1,7 @@
 *.o
 *.so
+*.dylib
+*.o.d
 ranges/
 !/ranges/
 data/
@@ -20,21 +22,33 @@ venv/
 .cursor/
 .vscode/
 .DS_Store
+._*
+*.swp
+*~
 !/solver/omp/
 
 node_modules/
 /web/.vite/
 /web/coverage/
 npm-debug.log*
+/web/.vite-temp/
+/web/*.log
 
 xcuserdata/
+/ios/*.xcodeproj/project.xcworkspace/contents.xcworkspacedata
+*.xccheckout
+*.xcscmblueprint
 *.xcuserstate
 DerivedData/
 /ios/build/
 /ios/.build/
-*.xcresult/
+/ios/.swiftpm/
+/ios/.xcodegen/
+*.xcresult
+*.xcactivitylog
 *.xcarchive/
 *.dSYM/
 *.ipa
 *.mobileprovision
 *.p12
+*.p8

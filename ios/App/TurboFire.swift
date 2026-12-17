@@ -3,8 +3,14 @@ import UniformTypeIdentifiers
 
 @main
 struct TurboFire: App {
+    init() {
+        for state in [UIControl.State.normal, .selected] {
+            UISegmentedControl.appearance().setTitleTextAttributes([.font: UIFont(name: "Helvetica", size: 13)!], for: state)
+        }
+    }
+
     var body: some Scene {
-        WindowGroup { Interface().defersSystemGestures(on: .bottom) }
+        WindowGroup { Interface().font(.helvetica(.body)).defersSystemGestures(on: .bottom) }
     }
 }
 
@@ -33,6 +39,10 @@ struct Interface: View {
     @Environment(\.accessibilityReduceMotion) private var reducedMotion
     @Environment(\.scenePhase) private var scenePhase
     @State private var game = Game()
+    @State private var launching = true
+    @AppStorage("completedTutorial") private var completedTutorial = false
+    @State private var replay = false
+    private var touring: Bool { !completedTutorial || replay }
     @State private var selected = SectionID.solver
     @GestureState private var touchingTabs = false
     @State private var confirmingReset = false
@@ -50,7 +60,7 @@ struct Interface: View {
                 Image(systemName: tab.icon)
                     .font(.system(size: tab == .settings ? 22 : 17, weight: .medium))
                 if tab != .settings {
-                    Text(tab.rawValue).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.65)
+                    Text(tab.rawValue).font(.helvetica(.caption2, bold: true)).lineLimit(1).minimumScaleFactor(0.65)
                 }
             }
             .foregroundStyle(tab == selected ? Color.accentColor : .primary)
@@ -115,100 +125,119 @@ struct Interface: View {
         @Bindable var game = game
         ZStack {
             Color(uiColor: .systemBackground).ignoresSafeArea()
-            if game.ready {
-                GeometryReader { page in
-                    let center = (page.size.height + page.safeAreaInsets.bottom - page.safeAreaInsets.top) / 2
-                    let solver = selected == .solver
-                    let transition = solver && game.logo.transitioning
-                    let showLogo = solver && game.logo.phase != .results
-                    let centerBoard = solver && game.steps.isEmpty && card == nil && page.size.height > 360
-                    let boardCenter = center + min(32, page.size.height * 0.04)
-                    let inset = centerBoard ? max(12, boardCenter - (game.running ? 71 : 27)) : 12
-                    let compact = page.size.height <= 360 || card != nil
-                    let top = compact ? 14.0 : min(80, page.size.height * 0.1)
-                    let side = compact ? 64 : min(240, page.size.width * 0.46, max(64, boardCenter - top - 88))
-                    ScrollView {
-                        VStack(spacing: 14) {
-                            switch selected {
-                            case .ranges: RangeEditor(game: game, player: $player, hand: $hand).disabled(game.busy)
-                            case .actions: Inputs(setup: $game.setup, settings: false, locked: game.busy)
-                            case .settings:
-                                Inputs(setup: $game.setup, settings: true, locked: game.busy)
-                                Button("Reset to Defaults", role: .destructive) { confirmingReset = true }
-                                    .font(.subheadline)
-                                    .disabled(game.busy)
-                                    .alert("Reset all values and clear the current solve?", isPresented: $confirmingReset) {
-                                        Button("Reset", role: .destructive) {
-                                            game.clear()
-                                            game.setup = .starter()
-                                            player = 0
-                                            hand = 0
-                                        }
-                                        Button("Cancel", role: .cancel) {}
-                                    }
-                            case .solver: SolverScreen(game: game, card: $card)
+            GeometryReader { page in
+                let center = (page.size.height + page.safeAreaInsets.bottom - page.safeAreaInsets.top) / 2
+                let solver = selected == .solver
+                let transition = solver && game.logo.transitioning
+                let showLogo = solver && !touring && game.logo.phase != .results
+                let centerBoard = solver && game.steps.isEmpty && page.size.height > 360
+                let boardCenter = center - 63
+                let inset = centerBoard ? max(12, boardCenter - 27) : 12
+                let compact = page.size.height <= 360
+                let top = compact ? 14.0 : min(80, page.size.height * 0.1)
+                let side = compact ? 64 : min(240, page.size.width * 0.46, max(64, boardCenter - top - 88))
+                ScrollView {
+                    VStack(spacing: 14) {
+                        switch selected {
+                        case .ranges: RangeEditor(game: game, player: $player, hand: $hand).disabled(game.busy)
+                        case .actions: Inputs(setup: $game.setup, settings: false, locked: game.busy)
+                        case .settings:
+                            Inputs(setup: $game.setup, settings: true, locked: game.busy)
+                            Spacer(minLength: 20)
+                            Button {
+                                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                                replay = true
+                            } label: {
+                                Text("Show Tutorial").frame(maxWidth: .infinity)
                             }
-                            if let error = game.error, error.section == selected { Text(error.localizedDescription).foregroundStyle(.red).font(.footnote) }
-                        }
-                        .frame(maxWidth: selected == .solver ? 850 : selected == .ranges ? 710 : 500)
-                        .padding(.horizontal, 10)
-                        .padding(.top, inset)
-                        .padding(.bottom, 12)
-                        .frame(maxWidth: .infinity)
-                        .frame(minHeight: solver && card != nil ? viewportHeight : nil)
-                        .background {
-                            if solver && card != nil {
-                                Color.clear.contentShape(Rectangle()).onTapGesture { card = nil }
+                            .buttonStyle(.glassProminent)
+                            .controlSize(.large)
+                            .disabled(game.busy)
+                            Button(role: .destructive) { confirmingReset = true } label: {
+                                Text("Reset Settings").frame(maxWidth: .infinity)
                             }
-                        }
-                    }
-                    .onScrollGeometryChange(for: CGFloat.self) { geometry in
-                        max(0, geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom)
-                    } action: { _, height in
-                        viewportHeight = height
-                    }
-                    .defaultScrollAnchor(selected == .solver && game.steps.isEmpty && !centerBoard ? .center : .top, for: .alignment)
-                    .id(selected)
-                    .scrollBounceBehavior(.basedOnSize)
-                    .scrollDismissesKeyboard(.interactively)
-                    .safeAreaInset(edge: .top, spacing: 0) {
-                        if compact && showLogo && !transition {
-                            Color.clear.frame(height: side + top)
-                                .contentShape(Rectangle())
-                                .onTapGesture { card = nil }
-                        }
-                    }
-                    .safeAreaInset(edge: .bottom) {
-                        VStack(spacing: 10) {
-                            if selected == .ranges {
-                                WeightControl(game: game, player: player, hand: hand).disabled(game.busy)
+                            .buttonStyle(.glass)
+                            .controlSize(.large)
+                            .disabled(game.busy)
+                            .alert("Reset all values and clear the current solve?", isPresented: $confirmingReset) {
+                                Button("Reset", role: .destructive) {
+                                    game.clear()
+                                    game.setup = .starter()
+                                    player = 0
+                                    hand = 0
+                                }
+                                Button("Cancel", role: .cancel) {}
                             }
-                            if selected == .solver && game.running {
-                                SolverStatus(game: game)
-                            }
-                            navigation
+                        case .solver: SolverScreen(game: game, card: $card)
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.bottom, 5)
+                        if let error = game.error, error.section == selected { Text(error.localizedDescription).foregroundStyle(.red).font(.helvetica(.footnote)) }
                     }
-                    .animation(transition ? nil : .easeOut(duration: reducedMotion ? 0.15 : 0.38)) { content in
-                        content.opacity(transition ? 0 : 1)
-                    }
-                    .allowsHitTesting(!transition)
-                    .accessibilityHidden(transition)
-                    .overlay {
-                        if showLogo {
-                            SolverLogo(motion: game.logo, side: side, top: top, reduced: reducedMotion, rotation: $logoRotation)
-                                .transition(.opacity)
-                        }
+                    .frame(maxWidth: selected == .solver ? 850 : selected == .ranges ? 710 : 500)
+                    .padding(.horizontal, 10)
+                    .padding(.top, inset)
+                    .padding(.bottom, 12)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: selected == .settings ? viewportHeight : nil)
+                }
+                .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                    max(0, geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom)
+                } action: { _, height in
+                    viewportHeight = height
+                }
+                .defaultScrollAnchor(selected == .solver && game.steps.isEmpty && !centerBoard ? .center : .top, for: .alignment)
+                .id(selected)
+                .scrollBounceBehavior(.basedOnSize)
+                .scrollDismissesKeyboard(.interactively)
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if compact && showLogo && !transition {
+                        Color.clear.frame(height: side + top)
                     }
                 }
-            } else { ProgressView() }
+                .safeAreaInset(edge: .bottom) {
+                    VStack(spacing: 10) {
+                        if selected == .solver && game.running {
+                            SolverStatus(game: game)
+                        }
+                        navigation
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 5)
+                }
+                .animation(transition || touring ? nil : .easeOut(duration: reducedMotion ? 0.15 : 0.38)) { content in
+                    content.opacity(launching || transition ? 0 : 1)
+                }
+                .allowsHitTesting(!transition)
+                .accessibilityHidden(transition)
+                .overlay {
+                    if showLogo {
+                        SolverLogo(motion: game.logo, side: side, top: top, reduced: reducedMotion, rotation: $logoRotation)
+                            .transition(.opacity)
+                    }
+                }
+            }
+        }
+        .boardPicker(game: game, card: $card)
+        .allowsHitTesting(!launching && !touring)
+        .accessibilityHidden(launching || touring)
+        .overlay {
+            if touring {
+                GuidedTutorial(presets: RangePreset.defaults) {
+                    completedTutorial = true
+                    replay = false
+                }
+            }
+        }
+        .task {
+            let animateLaunch = !touring
+            if animateLaunch && !reducedMotion {
+                logoRotation = LogoRotation(distance: 1, started: ProcessInfo.processInfo.systemUptime, duration: 0.85, tapped: true)
+            }
+            await game.restore()
+            withAnimation(animateLaunch ? .easeOut(duration: reducedMotion ? 0.15 : 0.38) : nil) { launching = false }
         }
         .onChange(of: game.error?.id) { _, _ in
             if let error = game.error { selected = error.section }
         }
-        .task { await game.restore() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
             game.requestBackgroundProcessing()
         }
@@ -217,6 +246,7 @@ struct Interface: View {
         }
         .onOpenURL { url in
             if url == SolveActivity.url {
+                replay = false
                 selected = .solver
                 game.dismissCompletedSolve()
             }
@@ -257,7 +287,7 @@ private struct SettingLabel: View {
             .accessibilityLabel("About \(title)")
             .popover(isPresented: $showing) {
                 Text(explanation)
-                    .font(.subheadline)
+                    .font(.helvetica(.subheadline))
                     .frame(idealWidth: 240, maxWidth: 260, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding()
@@ -291,7 +321,7 @@ struct Inputs: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if settings {
-                Label("Settings", systemImage: "gearshape").font(.headline)
+                Text("Settings").font(.helvetica(.headline, bold: true))
                 LabeledContent {
                     number($setup.target)
                 } label: {
@@ -306,7 +336,7 @@ struct Inputs: View {
                                  explanation: "Hides responses to a bet or raise used less often than this percentage across the player's range. Set it to 0 to show every response. This only affects the display.")
                 }
             } else {
-                Text("Bet sizes (% pot)").font(.headline)
+                Text("Bet sizes (% pot)").font(.helvetica(.headline, bold: true))
                 ForEach(players, id: \.self) { player in
                     HStack {
                         Text(player.capitalized).frame(width: 62, alignment: .leading)
@@ -319,7 +349,7 @@ struct Inputs: View {
                 Divider()
                 LabeledContent("Raise (× bet)") { number($setup.raise) }
                 Divider()
-                Text("Pot Settings").font(.headline)
+                Text("Pot Settings").font(.helvetica(.headline, bold: true))
                 LabeledContent("Starting Pot") { number($setup.pot.startingPot, whole: true) }
                 LabeledContent("Hero Stack") { number($setup.pot.heroStack, whole: true) }
                 LabeledContent("Villain Stack") { number($setup.pot.villainStack, whole: true) }
@@ -330,7 +360,7 @@ struct Inputs: View {
                 }
             }
         }
-        .font(.subheadline)
+        .font(.helvetica(.subheadline))
         .padding(.horizontal, 6)
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
@@ -360,14 +390,15 @@ struct WeightControl: View {
         })
         HStack(spacing: 10) {
             Text(name).frame(width: 38, alignment: .leading)
-            Slider(value: weight, in: 0...1, step: 0.01).accessibilityLabel(name)
+            Slider(value: weight, in: 0...1, step: 0.01)
+                .controlSize(.small)
+                .accessibilityLabel(name)
             Text(weight.wrappedValue, format: .percent.precision(.fractionLength(0...1)))
                 .monospacedDigit().frame(minWidth: 48, alignment: .trailing)
         }
-        .font(.subheadline.weight(.semibold))
-        .padding(.horizontal, 16)
-        .frame(minHeight: 48)
-        .glassEffect()
+        .font(.helvetica(.subheadline, bold: true))
+        .padding(.horizontal, 6)
+        .frame(minHeight: 44)
         .frame(maxWidth: 600)
     }
 }
@@ -394,7 +425,7 @@ private struct RangeActions: View {
     var body: some View {
         Button { showing.toggle() } label: {
             Image(systemName: "chevron.down")
-                .font(.subheadline.weight(.semibold))
+                .font(.helvetica(.subheadline, bold: true))
                 .frame(width: 32, height: 32)
                 .glassEffect(.regular, in: Circle())
                 .frame(width: 44, height: 44)
@@ -426,7 +457,7 @@ private struct RangePreview: View {
     var body: some View {
         Canvas { context, size in
             let side = max(0, (size.width - 12) / 13)
-            let font = Font.system(size: min(15, side * 0.37), weight: .medium)
+            let font = Font.custom("Helvetica", fixedSize: min(15, side * 0.37))
             for i in hands.indices {
                 let x = CGFloat(i % 13) * (side + 1)
                 let y = CGFloat(i / 13) * (side + 1)
@@ -448,6 +479,37 @@ private struct RangePreview: View {
     }
 }
 
+private struct DefaultRangePicker: View {
+    let presets: [RangePreset]
+    @State var preset: Int
+    let load: (Weights) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let selected = presets[preset]
+        ScrollView {
+            VStack(spacing: 14) {
+                Picker("Load Default", selection: $preset) {
+                    ForEach(players.indices, id: \.self) { i in Text(players[i].capitalized).tag(i) }
+                }
+                .pickerStyle(.segmented)
+                RangePreview(weights: selected.preview)
+                    .id(preset)
+                HStack {
+                    Button("Cancel") { dismiss() }.buttonStyle(.glass)
+                    Button("Load Default") {
+                        load(selected.weights)
+                        dismiss()
+                    }
+                    .buttonStyle(.glassProminent)
+                }
+            }
+            .padding()
+        }
+        .scrollBounceBehavior(.basedOnSize)
+    }
+}
+
 struct RangeEditor: View {
     let game: Game
     @Binding var player: Int
@@ -457,7 +519,6 @@ struct RangeEditor: View {
     @State private var exportFile: RangeCSV?
     @State private var confirming = false
     @State private var choosing = false
-    @State private var preset = 0
     var key: String { players[player] }
     var weights: Weights { game.setup.ranges[key] ?? [:] }
 
@@ -469,7 +530,6 @@ struct RangeEditor: View {
             .pickerStyle(.segmented)
             .frame(maxWidth: 300)
             RangeActions(empty: weights.isEmpty) {
-                preset = player
                 choosing = true
             } open: {
                 importing = true
@@ -512,19 +572,212 @@ struct RangeEditor: View {
             Button("Clear", role: .destructive) { game.setup.ranges[key] = [:] }
         }
         .sheet(isPresented: $choosing) {
-            ScrollView {
-                VStack(spacing: 14) {
-                    Picker("Load Default", selection: $preset) {
-                        ForEach(0..<2) { i in Text(players[i].capitalized).tag(i) }
-                    }.pickerStyle(.segmented)
-                    RangePreview(weights: game.presets[preset].preview)
-                    HStack {
-                        Button("Cancel") { choosing = false }.buttonStyle(.glass)
-                        Button("Load Default") { game.setup.ranges[key] = game.presets[preset].weights; choosing = false }.buttonStyle(.glassProminent)
-                    }
-                }.padding()
+            DefaultRangePicker(presets: game.presets, preset: player) { weights in
+                game.setup.ranges[key] = weights
             }
-            .scrollBounceBehavior(.basedOnSize)
         }
+        WeightControl(game: game, player: player, hand: hand)
+    }
+}
+
+private enum Lesson: Int, CaseIterable {
+    case welcome, board, ranges, actions, settings, solve, results
+
+    var title: String {
+        switch self {
+        case .welcome: "Welcome to TurboFire"
+        case .board: "Solver"
+        case .ranges: "Ranges"
+        case .actions: "Actions"
+        case .settings: "Settings"
+        case .solve: "Run a solve"
+        case .results: "Example results"
+        }
+    }
+
+    var instructions: String {
+        switch self {
+        case .welcome: "TurboFire is a free, on-device game theory optimal (GTO) poker solver for studying postflop play. Explore how often each player should check, bet, call, raise or fold."
+        case .board: "Solver sets the community cards both players share. The first three are the flop, followed by the turn and river. Tap a slot to change its card."
+        case .ranges: "A range describes the hands a player could hold. Set your range for the hero or villain, and tap a hand to add or remove it. The slider sets how often that hand is in the range."
+        case .actions: "Actions defines the bets and raises the solver can consider. Bet sizes are percentages of the pot. A raise of 2.5 means 2.5 times the bet. The pot and stacks set the chips in play."
+        case .settings: "Settings controls accuracy and which responses appear in results. A lower exploitability target asks for a more precise strategy and can take longer. Set the rare action cutoff to zero to show every response. You likely don't have to touch these settings!"
+        case .solve: "A solve calculates a strategy for both players using your board, ranges and bet sizes. Tap Play to open a sample solve. In a real solve, you can pause, resume or finish early for a less precise result."
+        case .results: "Results show how often each hand takes each action. Tap a card to see how often a hand is held. Choose an action at the top to progress through the game tree until showdown."
+        }
+    }
+}
+
+private struct GuidedTutorial: View {
+    @Environment(\.accessibilityReduceMotion) private var reducedMotion
+    @State private var game: Game
+    @State private var lesson = Lesson.welcome
+    @State private var player = 0
+    @State private var hand = 0
+    @State private var card: Int?
+    let close: () -> Void
+
+    init(presets: [RangePreset], close: @escaping () -> Void) {
+        _game = State(initialValue: Game(practicePresets: presets))
+        self.close = close
+    }
+
+    private func go(_ next: Lesson) {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        card = nil
+        game.error = nil
+        game.index = 0
+        game.steps = next == .results ? [example()] : []
+        lesson = next
+    }
+
+    private func example(path: [Int] = []) -> Step {
+        let board = ["Qs", "8s", "3h", "5d", "2c"].compactMap { deck.firstIndex(of: $0) }
+        let weights = hands.map { name -> [Double] in
+            switch name {
+            case "AA": [1, 0.2, 0.8]
+            case "KK": [1, 0.4, 0.6]
+            case "JJ": [1, 0.9, 0.1]
+            default: [0, 0, 0]
+            }
+        }
+        let responding = path == [1]
+        let called = path == [1, 1]
+        let folded = path == [1, 0]
+        let moves = responding
+            ? [Move(label: "Fold", chips: 0, choice: 0, frequency: 0.5),
+               Move(label: "Call", chips: 50, choice: 1, frequency: 0.5)]
+            : [Move(label: "Check", chips: 0, choice: 0, frequency: 0.5),
+               Move(label: "Bet", chips: 50, choice: 1, frequency: 0.5)]
+        let shares = hands.map { name -> Double? in
+            switch name {
+            case "AA": 1
+            case "KK": 0.5
+            case "JJ": 0
+            default: nil
+            }
+        }
+        let showdown = path == [0] || called ? Showdown(overall: 0.5, hands: shares) : nil
+        let acting = path.isEmpty || responding
+        let bet = path.first == 1 ? 50 : 0
+        let call = called ? 50 : 0
+        let node = Position(kind: acting ? "action" : "terminal", pot: 100 + bet + call,
+                            stacks: [200 - bet, 200 - call], winner: folded ? 0 : nil,
+                            player: acting ? path.count : nil, cards: nil, actions: acting ? moves : nil,
+                            ranges: [weights, weights], showdown: showdown)
+        return Step(path: path, board: board, node: node)
+    }
+
+    @ViewBuilder private var practice: some View {
+        @Bindable var game = game
+        switch lesson {
+        case .welcome: EmptyView()
+        case .board, .solve:
+            SolverScreen(game: game, card: $card, practiceSolve: { go(lesson == .board ? .ranges : .results) })
+        case .ranges:
+            RangeEditor(game: game, player: $player, hand: $hand)
+            if let error = game.error { Text(error.localizedDescription).foregroundStyle(.red) }
+        case .actions, .settings:
+            Inputs(setup: $game.setup, settings: lesson == .settings, locked: false)
+        case .results:
+            if game.steps.indices.contains(game.index) {
+                TreeScreen(game: game, steps: game.steps, index: game.index) { choice in
+                    let branch = game.steps.prefix(game.index + 1)
+                    let path = game.steps[game.index].path + [choice]
+                    game.steps = Array(branch) + [example(path: path)]
+                    game.index = branch.count
+                }
+            }
+        }
+    }
+
+    private var guidance: String {
+        guard lesson == .results, game.steps.indices.contains(game.index) else { return lesson.instructions }
+        let node = game.steps[game.index].node
+        if node.showdown != nil {
+            return "Blue shows Hero’s share and gray shows Villain’s. Tap a hand to inspect it. Tap Hero above to try a different line."
+        }
+        if node.winner != nil {
+            return "Villain folded, so Hero wins the pot. Tap an earlier decision above to try another action. In a real solve, the trash icon clears the results."
+        }
+        if node.player == 1 {
+            return "Villain faces a bet of 50. Tap Call to reach showdown or Fold to give Hero the pot. Tap Hero above to revisit the bet."
+        }
+        return lesson.instructions
+    }
+
+    private var guide: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if lesson == .welcome {
+                Image("SolverLogo")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(height: 144)
+                    .frame(maxWidth: .infinity)
+                    .padding(.bottom, 18)
+                    .accessibilityHidden(true)
+            }
+            ProgressView(value: Double(lesson.rawValue + 1), total: Double(Lesson.allCases.count))
+            HStack {
+                Text(lesson.title).font(.helvetica(.headline, bold: true))
+                Spacer()
+                Button("Skip", action: close).foregroundStyle(.secondary).frame(minHeight: 44)
+            }
+            Text(guidance).fixedSize(horizontal: false, vertical: true)
+            HStack {
+                if let previous = Lesson(rawValue: lesson.rawValue - 1) {
+                    Button("Back") { go(previous) }.frame(minHeight: 44)
+                }
+                Spacer()
+                Button {
+                    if let next = Lesson(rawValue: lesson.rawValue + 1) { go(next) }
+                    else { close() }
+                } label: {
+                    Text(lesson == .results ? "Done" : "Next")
+                        .font(.helvetica(.subheadline, bold: true))
+                        .foregroundStyle(Color(uiColor: .systemBackground))
+                        .padding(.horizontal, 24)
+                        .frame(minHeight: 44)
+                        .background(Color.primary, in: Capsule())
+                        .contentShape(Capsule())
+                }
+            }
+        }
+        .font(.helvetica(.subheadline))
+        .padding(16)
+        .frame(maxWidth: 600)
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let wide = proxy.size.width > proxy.size.height && proxy.size.width > 550
+            let layout = wide ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+            layout {
+                if lesson != .welcome {
+                    ScrollView {
+                        VStack(spacing: 12) { practice }
+                            .padding(12)
+                            .frame(maxWidth: 560)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .defaultScrollAnchor(.center, for: .alignment)
+                    .scrollDismissesKeyboard(.interactively)
+                    .id(lesson)
+                }
+                ViewThatFits(in: .vertical) {
+                    guide.fixedSize(horizontal: false, vertical: true)
+                    ScrollView { guide }
+                        .frame(maxHeight: wide || lesson == .welcome ? proxy.size.height : proxy.size.height * 0.48)
+                }
+                .frame(maxWidth: wide && lesson != .welcome ? proxy.size.width * 0.43 : .infinity)
+                .background(lesson == .welcome ? Color.clear : Color(uiColor: .secondarySystemBackground))
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .id(lesson == .welcome)
+            .transition(.asymmetric(insertion: .opacity, removal: .identity))
+            .animation(reducedMotion ? nil : .easeOut(duration: 0.16), value: lesson == .welcome)
+        }
+        .background(Color(uiColor: .systemBackground).ignoresSafeArea())
+        .boardPicker(game: game, card: $card)
     }
 }

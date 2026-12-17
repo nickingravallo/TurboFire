@@ -20,7 +20,7 @@ struct SolveWidget: Widget {
         let now = Date()
         if context.state.phase == .completed {
             Image(systemName: "checkmark")
-                .font(.headline.bold())
+                .font(.helvetica(.headline, bold: true))
                 .foregroundStyle(.green)
                 .accessibilityLabel("Solve complete")
         } else if context.state.phase == .paused {
@@ -53,11 +53,11 @@ struct SolveWidget: Widget {
         ActivityConfiguration(for: SolveActivity.self) { context in
             HStack {
                 logo
-                Text("TurboFire").bold()
+                Text("TurboFire").font(.helvetica(.headline))
                 Spacer()
                 timer(context, compact: false)
             }
-            .font(.subheadline)
+            .font(.helvetica(.subheadline))
             .padding()
             .widgetURL(SolveActivity.url)
         } dynamicIsland: { context in
@@ -65,18 +65,18 @@ struct SolveWidget: Widget {
                 DynamicIslandExpandedRegion(.leading) {
                     HStack {
                         logo
-                        Text("TurboFire").bold()
+                        Text("TurboFire").font(.helvetica(.headline))
                     }
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    timer(context, compact: false).font(.subheadline).foregroundStyle(.white)
+                    timer(context, compact: false).font(.helvetica(.subheadline)).foregroundStyle(.white)
                 }
             } compactLeading: {
                 logo
             } compactTrailing: {
-                timer(context, compact: true).font(.caption.weight(.semibold)).foregroundStyle(.white)
+                timer(context, compact: true).font(.helvetica(.caption, bold: true)).foregroundStyle(.white)
             } minimal: {
-                timer(context, compact: true, minimal: true).font(.caption2.monospacedDigit()).foregroundStyle(.white)
+                timer(context, compact: true, minimal: true).font(.helvetica(.caption2).monospacedDigit()).foregroundStyle(.white)
             }
             .widgetURL(SolveActivity.url)
         }

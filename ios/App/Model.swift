@@ -308,8 +308,16 @@ struct SolveEstimate {
 }
 
 @MainActor @Observable final class Game {
+    private let practice: Bool
+
+    init(practicePresets: [RangePreset]? = nil) {
+        practice = practicePresets != nil
+        presets = practicePresets ?? []
+    }
+
     var setup = Setup() {
         didSet {
+            guard !practice else { return }
             UserDefaults.standard.set(try? JSONEncoder().encode(setup), forKey: "setup")
             if let problem = error, problem.section != .solver {
                 do {
@@ -338,8 +346,6 @@ struct SolveEstimate {
     }
     var finishing = false
     var loading = false
-    var resumable: Bool { !steps.isEmpty }
-    var iteration = 0
     var estimate = SolveEstimate()
     var busy: Bool { running || loading }
     private let engine = Engine()
@@ -460,7 +466,6 @@ struct SolveEstimate {
         steps = []
         branches = [:]
         index = 0
-        iteration = 0
         estimate = SolveEstimate()
         error = nil
         engine.run(["clear":true]) { _,_ in }
@@ -468,30 +473,22 @@ struct SolveEstimate {
 
     func start() {
         guard !busy else { return }
-        let resume = resumable
         let request: [String:Any]
         do { request = try setup.request() }
         catch { self.error = error as? Problem ?? Problem(error.localizedDescription); return }
-        if !resume { clear() }
+        clear()
         logo = LogoMotion(.spinning)
         running = true
-        paused = false
-        finishing = false
-        steps = []
-        branches = [:]
-        error = nil
         beginBackgroundSolve()
         task = Task {
             do {
                 try Task.checkCancellation()
-                if !resume {
-                    let completed = try await engine.run(request) as? NSNumber
-                    try Task.checkCancellation()
-                    iteration = completed?.intValue ?? 0
-                    if iteration > 0 { estimate.resumeStarter(after: iteration) }
-                }
+                let completed = try await engine.run(request) as? NSNumber
+                try Task.checkCancellation()
+                var iteration = completed?.intValue ?? 0
+                if iteration > 0 { estimate.resumeStarter(after: iteration) }
                 let limit = (iteration / 10000 + 1) * 10000
-                let firstCheck = resume ? nil : iteration + 1
+                let firstCheck = iteration + 1
                 let check = 3
                 let target = Double(setup.target) ?? 0
                 while iteration < limit {
@@ -531,7 +528,6 @@ struct SolveEstimate {
             }
             running = false
             paused = false
-            if resumable { estimate.pause(true) }
             finishing = false
         }
     }

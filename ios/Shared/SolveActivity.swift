@@ -1,5 +1,20 @@
 import ActivityKit
 import Foundation
+import SwiftUI
+
+extension Font {
+    static func helvetica(_ style: TextStyle, bold: Bool = false) -> Font {
+        let size: CGFloat
+        switch style {
+        case .caption2: size = 11
+        case .caption: size = 12
+        case .footnote: size = 13
+        case .subheadline: size = 15
+        default: size = 17
+        }
+        return .custom(bold ? "Helvetica-Bold" : "Helvetica", size: size, relativeTo: style)
+    }
+}
 
 struct SolveActivity: ActivityAttributes {
     static let url = URL(string: "turbofire://solve")!

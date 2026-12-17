@@ -1,5 +1,12 @@
 import SwiftUI
 
+private let suitIcons = ["suit.spade.fill", "suit.heart.fill", "suit.diamond.fill", "suit.club.fill"]
+
+private func cardText(_ id: Int) -> Text {
+    let rank = String(ranks[12 - id % 13])
+    return Text("\(rank)\(Image(systemName: suitIcons[id / 13]))")
+}
+
 extension Move {
     func fraction(in data: [Double]) -> Double? {
         guard choice >= 0, choice < data.count - 1 else { return nil }
@@ -49,7 +56,7 @@ struct Matrix: View {
             choose(i)
         } label: {
             Text(hands[i])
-                .font(.system(size: min(15, width * 0.37), weight: .medium))
+                .font(.custom("Helvetica", fixedSize: min(15, width * 0.37)))
                 .minimumScaleFactor(0.65).lineLimit(1)
                 .frame(width: width, height: height)
                 .background(alignment: .leading) {
@@ -86,11 +93,11 @@ struct Matrix: View {
 struct SolverScreen: View {
     let game: Game
     @Binding var card: Int?
-    private let boardHeight: CGFloat = 38
+    var practiceSolve: (() -> Void)?
     private var locked: Bool { game.busy || !game.steps.isEmpty }
 
     private func controlIcon(_ icon: String, prominent: Bool = false) -> some View {
-        let solve = prominent && !game.resumable
+        let solve = prominent && game.steps.isEmpty
         let size: CGFloat = solve ? 34 : 38
         return Image(systemName: icon)
             .font(.system(size: solve ? 14 : 16, weight: .semibold))
@@ -108,17 +115,14 @@ struct SolverScreen: View {
         .accessibilityLabel(name)
     }
 
-    @GestureState private var draggedCard: Int?
-    private var selection: Int? { draggedCard ?? card }
-    @Namespace private var highlight
     @State private var confirmingFinish = false
-    @State private var confirmingResume = false
+    @State private var confirmingRestart = false
     @State private var confirmingClear = false
 
     private func labeledButton(_ name: String, icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 2) {
-                Text(name).font(.subheadline.weight(.medium)).lineLimit(1)
+                Text(name).font(.helvetica(.subheadline, bold: true)).lineLimit(1)
                 controlIcon(icon)
             }
             .contentShape(Rectangle())
@@ -135,95 +139,23 @@ struct SolverScreen: View {
     }
 
     private var playback: some View {
-        let expanded = game.paused && !game.finishing
-        return boardButton(game.paused ? "Resume" : "Pause", icon: game.paused ? "play.fill" : "pause.fill") {
+        boardButton(game.paused ? "Resume" : "Pause", icon: game.paused ? "play.fill" : "pause.fill") {
             game.togglePause()
         }
         .disabled(game.finishing)
-        .frame(height: 142)
-        .overlay(alignment: .topTrailing) {
-            if expanded {
-                labeledButton("Finish Early", icon: "forward.fill") { confirmingFinish = true }
-            }
-        }
-        .overlay(alignment: .bottomTrailing) {
-            if expanded { clearButton }
-        }
     }
 
-    private func slot(_ i: Int) -> some View {
-        let id = deck.firstIndex(of: game.setup.board[i])
-        return Button { card = card == i ? nil : i } label: {
-            Text(id.map(cardName) ?? "")
-                .font(.headline).minimumScaleFactor(0.65).lineLimit(1)
-                .foregroundStyle(id.map { (13..<39).contains($0) } == true ? Color.red : .primary)
-                .frame(maxWidth: .infinity, minHeight: 46, maxHeight: 46)
-                .background {
-                    if selection == i {
-                        Capsule().fill(.tint.opacity(0.18))
-                            .frame(height: boardHeight - 6)
-                            .matchedGeometryEffect(id: "card", in: highlight)
-                    }
-                }
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(i < 3 ? "Flop card \(i+1)" : i == 3 ? "Turn" : "River")
-        .accessibilityValue(id.map(cardName) ?? "")
-        .accessibilityAddTraits(selection == i ? .isSelected : [])
-    }
-
-    private var cards: some View {
-        let gap: CGFloat = 12
-        return HStack(spacing: 0) {
-            ForEach(0..<5, id: \.self) { i in
-                if i >= 3 { Color.clear.frame(width: gap) }
-                slot(i)
-            }
-        }
-        .overlay {
-            GeometryReader { proxy in
-                let width = max(1, (proxy.size.width - 2 * gap) / 5)
-                let index = { (x: CGFloat) -> Int in
-                    if x >= 4 * width + 1.5 * gap { return 4 }
-                    if x >= 3 * width + gap / 2 { return 3 }
-                    return min(2, max(0, Int(x / width)))
-                }
-                Color.clear.contentShape(Rectangle())
-                    .gesture(DragGesture(minimumDistance: 6)
-                        .updating($draggedCard) { value, preview, _ in
-                            if abs(value.translation.width) > abs(value.translation.height) {
-                                preview = index(value.location.x)
-                            }
-                        }
-                        .onEnded { value in
-                            if abs(value.translation.width) > abs(value.translation.height) {
-                                card = index(value.location.x)
-                            }
-                        }
-                        .exclusively(before: SpatialTapGesture().onEnded { value in
-                            let i = index(value.location.x)
-                            card = card == i ? nil : i
-                        }))
-            }
-            .accessibilityHidden(true)
-        }
-        .padding(.horizontal, 4)
-        .frame(maxWidth: 294)
-        .frame(height: boardHeight)
-        .animation(.snappy(duration: 0.22), value: selection)
-        .glassEffect(.regular)
-        .frame(height: 54)
-        .sensoryFeedback(.selection, trigger: selection)
-        .disabled(locked)
-        .allowsHitTesting(!locked)
-        .opacity(locked ? 0.7 : 1)
+    @ViewBuilder private var pauseActions: some View {
+        labeledButton("Finish Early", icon: "forward.fill") { confirmingFinish = true }
+        clearButton
     }
 
     private var solveButton: some View {
-        boardButton(game.resumable ? "Resume" : "Solve", icon: "play.fill", prominent: true) {
+        let restart = !game.steps.isEmpty
+        return boardButton(restart ? "Restart Solve" : "Solve", icon: restart ? "arrow.clockwise" : "play.fill", prominent: true) {
             card = nil
-            if game.resumable { confirmingResume = true }
+            if let practiceSolve { practiceSolve() }
+            else if restart { confirmingRestart = true }
             else { game.start() }
         }
         .foregroundStyle(.white)
@@ -232,7 +164,7 @@ struct SolverScreen: View {
 
     var board: some View {
         HStack(spacing: 10) {
-            cards
+            BoardCards(game: game, card: $card, locked: locked)
             if game.running {
                 playback
             } else {
@@ -253,8 +185,8 @@ struct SolverScreen: View {
             Button("Finish Early", role: .destructive) { game.finishEarly() }
             Button("Cancel", role: .cancel) {}
         }
-        .alert("Do you want to continue solving the current board?", isPresented: $confirmingResume) {
-            Button("Resume") { game.start() }
+        .alert("Do you want to restart the solver for the current board?", isPresented: $confirmingRestart) {
+            Button("Restart Solve") { game.start() }
             Button("Cancel", role: .cancel) {}
         }
         .alert("Are you sure you want to clear the current run?", isPresented: $confirmingClear) {
@@ -266,49 +198,31 @@ struct SolverScreen: View {
         }
     }
 
-    private func suitRow(_ suit: Int, card: Int) -> some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 0) {
-                ForEach(0..<13, id: \.self) { rank in
-                    let id = suit * 13 + rank
-                    let current = game.setup.board[card] == deck[id]
-                    Button {
-                        game.setup.board[card] = current ? "" : deck[id]
-                        if !current { self.card = card < 4 ? card + 1 : nil }
-                    } label: {
-                        Text(cardName(id))
-                            .font(.body.weight(.medium))
-                            .foregroundStyle(suit == 1 || suit == 2 ? Color.red : .primary)
-                            .frame(width: 44, height: 44)
-                            .background(.tint.opacity(current ? 0.18 : 0), in: Circle())
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!current && game.setup.board.contains(deck[id]))
-                    .accessibilityAddTraits(current ? .isSelected : [])
-                    .overlay(alignment: .trailing) {
-                        if rank < 12 { Rectangle().fill(.separator).frame(width: 1, height: 18) }
-                    }
-                }
-            }
-            .scrollTargetLayout()
-        }
-        .scrollIndicators(.hidden)
-        .scrollTargetBehavior(.viewAligned)
-        .padding(4)
-        .clipShape(Capsule())
-        .glassEffect(.regular)
-    }
-
     var body: some View {
         board
-        if let card, !locked {
-            VStack(spacing: 10) {
-                ForEach(0..<4, id: \.self) { suit in
-                    suitRow(suit, card: card)
+        Group {
+            if game.running {
+                if game.finishing {
+                    Text("Finishing Solve...")
+                } else if game.paused {
+                    Text("Solving Paused")
+                } else {
+                    Text("Solving...")
                 }
+            } else if !locked {
+                Button("Select Board") { card = 0 }
+                    .buttonStyle(.plain)
             }
-            .frame(maxWidth: 590)
+        }
+        .font(.helvetica(.subheadline))
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .contentShape(Rectangle())
+        if game.running && game.paused && !game.finishing {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 20) { pauseActions }
+                VStack(spacing: 8) { pauseActions }
+            }
         }
         if game.steps.indices.contains(game.index) {
             TreeScreen(game: game, steps: game.steps, index: game.index)
@@ -320,6 +234,7 @@ struct TreeScreen: View {
     let game: Game
     let steps: [Step]
     let index: Int
+    var practiceMove: ((Int) -> Void)?
     @State private var hand: Int?
     var step: Step { steps[index] }
     var node: Position { step.node }
@@ -382,7 +297,11 @@ struct TreeScreen: View {
                             VStack {
                                 Text(title(item))
                                 if let choice {
-                                    Text(item.node.actions?.first(where: { $0.choice == choice })?.title ?? cardName(choice)).font(.caption)
+                                    if let action = item.node.actions?.first(where: { $0.choice == choice }) {
+                                        Text(action.title).font(.helvetica(.caption))
+                                    } else {
+                                        cardText(choice).font(.helvetica(.caption))
+                                    }
                                 }
                             }
                             .padding(.horizontal, 8).frame(minHeight: 40)
@@ -403,7 +322,9 @@ struct TreeScreen: View {
             Divider()
             timeline
             HStack {
-                Text(step.board.map(cardName).joined(separator: " ")).bold()
+                HStack(spacing: 3) {
+                    ForEach(step.board, id: \.self) { id in cardText(id) }
+                }.bold()
                 Spacer()
                 Text("Pot \(node.pot)")
                 ForEach(0..<2) { i in Text("\(players[i].capitalized) \(node.stacks[i])") }
@@ -411,16 +332,21 @@ struct TreeScreen: View {
             if let cards = node.cards {
                 Menu("Choose card") {
                     ForEach(0..<4, id: \.self) { suit in
-                        Menu(String(suits[suit])) {
+                        Menu {
                             ForEach(cards.filter { $0 / 13 == suit }.sorted(), id: \.self) { id in
-                                Button(cardName(id)) { game.advance(id) }
+                                Button { game.advance(id) } label: { cardText(id) }
                             }
+                        } label: {
+                            Image(systemName: suitIcons[suit])
                         }
                     }
                 }.buttonStyle(.glass)
             }
             ForEach(moves) { move in
-                Button { game.advance(move.choice) } label: {
+                Button {
+                    if let practiceMove { practiceMove(move.choice) }
+                    else { game.advance(move.choice) }
+                } label: {
                     HStack {
                         Circle().fill(move.color).frame(width: 9, height: 9)
                         Text(move.title)
@@ -446,7 +372,7 @@ struct TreeScreen: View {
                 if node.showdown != nil { hand = nil }
             }
         }
-        .font(.footnote)
+        .font(.helvetica(.footnote))
         .disabled(game.loading)
     }
 }
@@ -454,7 +380,7 @@ struct TreeScreen: View {
 private struct SolverPill: ViewModifier {
     func body(content: Content) -> some View {
         content
-            .font(.caption.monospacedDigit())
+            .font(.helvetica(.caption).monospacedDigit())
             .foregroundStyle(.secondary)
             .lineLimit(1)
             .minimumScaleFactor(0.75)
@@ -501,6 +427,176 @@ private struct SolverUsage: View {
                     cpu = 100 * (current - lastCPU) / max(0.001, now - lastTime)
                     lastTime = now
                     lastCPU = current
+                }
+            }
+    }
+}
+
+private struct BoardCards: View {
+    let game: Game
+    @Binding var card: Int?
+    let locked: Bool
+    private let boardHeight: CGFloat = 38
+    @GestureState private var draggedCard: Int?
+    private var selection: Int? { draggedCard ?? card }
+    @Namespace private var highlight
+
+    private func slot(_ i: Int) -> some View {
+        let id = deck.firstIndex(of: game.setup.board[i])
+        return Button { card = card == i ? nil : i } label: {
+            (id.map(cardText) ?? Text(""))
+                .font(.helvetica(.headline, bold: true)).minimumScaleFactor(0.65).lineLimit(1)
+                .foregroundStyle(id.map { (13..<39).contains($0) } == true ? Color.red : .primary)
+                .frame(maxWidth: .infinity, minHeight: 46, maxHeight: 46)
+                .background {
+                    if selection == i {
+                        Capsule().fill(.tint.opacity(0.18))
+                            .frame(height: boardHeight - 6)
+                            .matchedGeometryEffect(id: "card", in: highlight)
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(i < 3 ? "Flop card \(i+1)" : i == 3 ? "Turn" : "River")
+        .accessibilityValue(id.map(cardName) ?? "")
+        .accessibilityAddTraits(selection == i ? .isSelected : [])
+    }
+
+    var body: some View {
+        let gap: CGFloat = 12
+        return HStack(spacing: 0) {
+            ForEach(0..<5, id: \.self) { i in
+                if i >= 3 { Color.clear.frame(width: gap) }
+                slot(i)
+            }
+        }
+        .overlay {
+            GeometryReader { proxy in
+                let width = max(1, (proxy.size.width - 2 * gap) / 5)
+                let index = { (x: CGFloat) -> Int in
+                    if x >= 4 * width + 1.5 * gap { return 4 }
+                    if x >= 3 * width + gap / 2 { return 3 }
+                    return min(2, max(0, Int(x / width)))
+                }
+                Color.clear.contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 6)
+                        .updating($draggedCard) { value, preview, _ in
+                            if abs(value.translation.width) > abs(value.translation.height) {
+                                preview = index(value.location.x)
+                            }
+                        }
+                        .onEnded { value in
+                            if abs(value.translation.width) > abs(value.translation.height) {
+                                card = index(value.location.x)
+                            }
+                        }
+                        .exclusively(before: SpatialTapGesture().onEnded { value in
+                            let i = index(value.location.x)
+                            card = card == i ? nil : i
+                        }))
+            }
+            .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 4)
+        .frame(maxWidth: 294)
+        .frame(height: boardHeight)
+        .animation(.snappy(duration: 0.22), value: selection)
+        .glassEffect(.regular)
+        .frame(height: 54)
+        .sensoryFeedback(.selection, trigger: selection)
+        .disabled(locked)
+        .allowsHitTesting(!locked)
+        .opacity(locked ? 0.7 : 1)
+    }
+}
+
+private struct BoardPicker: View {
+    let game: Game
+    @Binding var card: Int?
+
+    private func choice(_ id: Int, slot: Int, height: CGFloat) -> some View {
+        let current = game.setup.board[slot] == deck[id]
+        let tile = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let used = !current && game.setup.board.contains(deck[id])
+        return Button {
+            game.setup.board[slot] = current ? "" : deck[id]
+            if !current { card = slot < 4 ? slot + 1 : nil }
+        } label: {
+            cardText(id)
+                .font(.helvetica(.body, bold: true))
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+                .foregroundStyle((13..<39).contains(id) ? Color.red : .primary)
+                .frame(maxWidth: .infinity)
+                .frame(height: height)
+                .background(current ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.055), in: tile)
+                .overlay {
+                    if current { tile.strokeBorder(Color.accentColor, lineWidth: 2) }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(used)
+        .opacity(used ? 0.22 : 1)
+        .accessibilityLabel(cardName(id))
+        .accessibilityAddTraits(current ? .isSelected : [])
+    }
+
+    var body: some View {
+        GeometryReader { page in
+            if let card {
+                let wide = page.size.width >= 620 && page.size.height < 640
+                let rows = wide ? 4 : 13
+                let columns = wide ? 13 : 4
+                let gap: CGFloat = 5
+                let available = max(60, page.size.height - 112)
+                let height = min(46, max(34, (available + gap) / CGFloat(rows) - gap))
+                ZStack {
+                    Color.black.opacity(0.36)
+                        .ignoresSafeArea()
+                        .onTapGesture { self.card = nil }
+                    VStack(spacing: 10) {
+                        HStack(spacing: 8) {
+                            BoardCards(game: game, card: $card, locked: false)
+                            Button("Close", systemImage: "xmark") { self.card = nil }
+                                .labelStyle(.iconOnly)
+                                .buttonStyle(.glass)
+                                .buttonBorderShape(.circle)
+                                .controlSize(.large)
+                        }
+                        ScrollView {
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: gap), count: columns), spacing: gap) {
+                                ForEach(0..<52, id: \.self) { index in
+                                    let suit = wide ? index / 13 : index % 4
+                                    let rank = wide ? index % 13 : index / 4
+                                    choice(suit * 13 + 12 - rank, slot: card, height: height)
+                                }
+                            }
+                        }
+                        .scrollBounceBehavior(.basedOnSize)
+                        .frame(height: min(CGFloat(rows) * (height + gap) - gap, available))
+                    }
+                    .padding(12)
+                    .frame(maxWidth: wide ? 760 : 390)
+                    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+                    .shadow(color: .black.opacity(0.14), radius: 20, y: 8)
+                    .padding(.horizontal, 12)
+                    .accessibilityAction(.escape) { self.card = nil }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+    }
+}
+
+extension View {
+    func boardPicker(game: Game, card: Binding<Int?>) -> some View {
+        self.allowsHitTesting(card.wrappedValue == nil)
+            .accessibilityHidden(card.wrappedValue != nil)
+            .overlay {
+                if card.wrappedValue != nil {
+                    BoardPicker(game: game, card: card)
                 }
             }
     }
