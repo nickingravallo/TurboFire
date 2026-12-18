@@ -1,3 +1,25 @@
+#if targetEnvironment(macCatalyst)
+import Foundation
+
+@MainActor
+final class BackgroundSolve {
+    private var activity: NSObjectProtocol?
+
+    func begin(_ game: Game) {
+        activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Solving")
+    }
+
+    func end(completed: Bool = false) {
+        if let activity { ProcessInfo.processInfo.endActivity(activity) }
+        activity = nil
+    }
+
+    static func dismissPreviousActivities() async {}
+    func refresh() {}
+    func requestProcessing() {}
+    func releaseProcessing() {}
+}
+#else
 import ActivityKit
 import Foundation
 import OSLog
@@ -100,3 +122,4 @@ final class BackgroundSolve {
         }
     }
 }
+#endif

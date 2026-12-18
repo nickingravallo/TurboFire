@@ -10,7 +10,16 @@ struct TurboFire: App {
     }
 
     var body: some Scene {
+        #if targetEnvironment(macCatalyst)
+        WindowGroup {
+            Interface().font(.helvetica(.body))
+                .frame(minWidth: 460, minHeight: 540)
+        }
+        .defaultSize(width: 850, height: 800)
+        .commands { CommandGroup(replacing: .newItem) {} }
+        #else
         WindowGroup { Interface().font(.helvetica(.body)).defersSystemGestures(on: .bottom) }
+        #endif
     }
 }
 
@@ -244,6 +253,7 @@ struct Interface: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { game.returnToApp() }
         }
+        #if !targetEnvironment(macCatalyst)
         .onOpenURL { url in
             if url == SolveActivity.url {
                 replay = false
@@ -251,6 +261,7 @@ struct Interface: View {
                 game.dismissCompletedSolve()
             }
         }
+        #endif
         .onChange(of: game.setup.boardComplete) { _, complete in
             if !complete { logoRotation = LogoRotation() }
         }

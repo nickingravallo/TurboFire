@@ -1,9 +1,12 @@
 name: TurboFire
+configFiles:
+  Debug: Versions.xcconfig
+  Release: Versions.xcconfig
 settings:
-  CURRENT_PROJECT_VERSION: 4
-  MARKETING_VERSION: "1.2.1"
-targets:
-  TurboFire:
+  CURRENT_PROJECT_VERSION: $(IOS_BUILD)
+  MARKETING_VERSION: $(IOS_VERSION)
+targetTemplates:
+  SolverApp:
     type: application
     platform: iOS
     deploymentTarget: "26.0"
@@ -22,10 +25,7 @@ targets:
           - chance.cpp
           - parallel.cpp
           - omp/HandEvaluator.cpp
-    dependencies:
-      - target: SolveWidget
     settings:
-      PRODUCT_BUNDLE_IDENTIFIER: com.turbofire.solver
       TARGETED_DEVICE_FAMILY: "1,2"
       SWIFT_VERSION: "5.0"
       SWIFT_OBJC_BRIDGING_HEADER: App/Engine.h
@@ -35,6 +35,24 @@ targets:
       GENERATE_INFOPLIST_FILE: YES
       INFOPLIST_KEY_UILaunchScreen_Generation: YES
       INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+targets:
+  TurboFireMac:
+    templates: [SolverApp]
+    settings:
+      PRODUCT_NAME: TurboFire
+      PRODUCT_BUNDLE_IDENTIFIER: com.turbofire.solver.mac
+      SUPPORTED_PLATFORMS: macosx
+      SUPPORTS_MACCATALYST: YES
+      DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
+      SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+      CURRENT_PROJECT_VERSION: $(MACOS_BUILD)
+      MARKETING_VERSION: $(MACOS_VERSION)
+  TurboFire:
+    templates: [SolverApp]
+    dependencies:
+      - target: SolveWidget
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.turbofire.solver
       INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
     info:
       path: Info.plist

@@ -6,115 +6,152 @@
 	objectVersion = 77;
 	objects = {
 
-		09D5B79D78BE7D5CD2C0C617 = {isa = PBXBuildFile; fileRef = 75042456F0F1BCC5ED8742C1; };
-		1802E90EDDF930D920E3E54F = {isa = PBXBuildFile; fileRef = 2B68F37453B78B354522237A; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		19613C5A839E6158DD6AC1F2 = {isa = PBXBuildFile; fileRef = 75042456F0F1BCC5ED8742C1; };
-		2F4606727B9C505592B7F80B = {isa = PBXBuildFile; fileRef = F40ADD8F02262FF25669B472; };
-		30221D2B993B9D6427B625DD = {isa = PBXBuildFile; fileRef = 7D404534DFC6D1591C0E86F4; };
-		42222EB21B60A7EB6EEDE2CC = {isa = PBXBuildFile; fileRef = 06E561EB1B08C90192BB7969; };
-		63BA9C2DC583D6B718A2871D = {isa = PBXBuildFile; fileRef = F63F24C8C4940EBD3852B003; };
-		6E2DC01C095F763F80359A37 = {isa = PBXBuildFile; fileRef = 310AC2A1D6B044829C2B46DA; };
-		7136AE2ED88099068039BEA5 = {isa = PBXBuildFile; fileRef = 964B2C72C033C631F6859A1D; };
-		8C37E7368F0F588F23300188 = {isa = PBXBuildFile; fileRef = F3579B955B0F5F1BDEAE278D; };
-		9656B671F562685B08A8ADD2 = {isa = PBXBuildFile; fileRef = A775EB3A3F5DDDA2CA0DDD44; };
-		A6E45BD9C10CE19B843F1A0E = {isa = PBXBuildFile; fileRef = 47E1097CAE29E252CA7AC8CE; };
-		AF86E6BBE555132C384F4979 = {isa = PBXBuildFile; fileRef = 9A803211A969B86476660E6E; };
-		BAA663B0647209AC4824C07A = {isa = PBXBuildFile; fileRef = 251CF6AD643994D033550301; };
-		BCBFB4B667C7B992144FA396 = {isa = PBXBuildFile; fileRef = E14B49F8A5D0888DDFC66D37; };
-		CFB2F90980FB08AB80CF8953 = {isa = PBXBuildFile; fileRef = B1CCCD433A458A38C854A2D7; };
-		D5777D7BA7F64F5B3DEAD55A = {isa = PBXBuildFile; fileRef = 6B529409F12E6DD4C11D7C5C; };
-		D87F9960282315EA00EC94DD = {isa = PBXBuildFile; fileRef = 619EBAFAD3FA292234FCD38B; };
-		F026BFF9938C4FA8E4B256F0 = {isa = PBXBuildFile; fileRef = 21425CA7E09D437C5F94E6FE; };
-		F2DC840133BCB49A59843A4F = {isa = PBXBuildFile; fileRef = 081A0A41A0BED5BE52AC13BF; };
+/* Begin PBXBuildFile section */
+		03CD01A9DC8DBB8F2AC866DA /* Model.swift in Sources */ = {isa = PBXBuildFile; fileRef = A775EB3A3F5DDDA2CA0DDD44 /* Model.swift */; };
+		077D999758370505905A873E /* SolverScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 619EBAFAD3FA292234FCD38B /* SolverScreen.swift */; };
+		09D5B79D78BE7D5CD2C0C617 /* SolveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75042456F0F1BCC5ED8742C1 /* SolveActivity.swift */; };
+		1717F9D60BE2788F39B5F294 /* SolveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75042456F0F1BCC5ED8742C1 /* SolveActivity.swift */; };
+		1802E90EDDF930D920E3E54F /* SolveWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 2B68F37453B78B354522237A /* SolveWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		19613C5A839E6158DD6AC1F2 /* SolveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75042456F0F1BCC5ED8742C1 /* SolveActivity.swift */; };
+		1CEAEBA308BCFFEFD7963839 /* HandEvaluator.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 47E1097CAE29E252CA7AC8CE /* HandEvaluator.cpp */; };
+		2529CE8028B16F5770FFF0B7 /* evaluator.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B1CCCD433A458A38C854A2D7 /* evaluator.cpp */; };
+		2F4606727B9C505592B7F80B /* SolveWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = F40ADD8F02262FF25669B472 /* SolveWidget.swift */; };
+		30221D2B993B9D6427B625DD /* TurboFire.png in Resources */ = {isa = PBXBuildFile; fileRef = 7D404534DFC6D1591C0E86F4 /* TurboFire.png */; };
+		3E83575FF752D73DB132767A /* solver.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6B529409F12E6DD4C11D7C5C /* solver.cpp */; };
+		42222EB21B60A7EB6EEDE2CC /* site in Resources */ = {isa = PBXBuildFile; fileRef = 06E561EB1B08C90192BB7969 /* site */; };
+		6154837F06BF979235056C5F /* Engine.mm in Sources */ = {isa = PBXBuildFile; fileRef = 310AC2A1D6B044829C2B46DA /* Engine.mm */; };
+		632E8A91CA3887938D2D29E3 /* parallel.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 21425CA7E09D437C5F94E6FE /* parallel.cpp */; };
+		63BA9C2DC583D6B718A2871D /* TurboFire.swift in Sources */ = {isa = PBXBuildFile; fileRef = F63F24C8C4940EBD3852B003 /* TurboFire.swift */; };
+		6E2DC01C095F763F80359A37 /* Engine.mm in Sources */ = {isa = PBXBuildFile; fileRef = 310AC2A1D6B044829C2B46DA /* Engine.mm */; };
+		7136AE2ED88099068039BEA5 /* hands.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 964B2C72C033C631F6859A1D /* hands.cpp */; };
+		88FBE05D9CD748B2269F6D37 /* BackgroundSolve.swift in Sources */ = {isa = PBXBuildFile; fileRef = 081A0A41A0BED5BE52AC13BF /* BackgroundSolve.swift */; };
+		89329F880352AF1A6599A477 /* hu_bb_vs_sb in Resources */ = {isa = PBXBuildFile; fileRef = E14B49F8A5D0888DDFC66D37 /* hu_bb_vs_sb */; };
+		8C37E7368F0F588F23300188 /* chance.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F3579B955B0F5F1BDEAE278D /* chance.cpp */; };
+		8E5459F310EACF5299200A74 /* site in Resources */ = {isa = PBXBuildFile; fileRef = 06E561EB1B08C90192BB7969 /* site */; };
+		9656B671F562685B08A8ADD2 /* Model.swift in Sources */ = {isa = PBXBuildFile; fileRef = A775EB3A3F5DDDA2CA0DDD44 /* Model.swift */; };
+		A6E45BD9C10CE19B843F1A0E /* HandEvaluator.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 47E1097CAE29E252CA7AC8CE /* HandEvaluator.cpp */; };
+		AF86E6BBE555132C384F4979 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9A803211A969B86476660E6E /* Assets.xcassets */; };
+		B3BE76EE9A478C58028AA77A /* TurboFire.swift in Sources */ = {isa = PBXBuildFile; fileRef = F63F24C8C4940EBD3852B003 /* TurboFire.swift */; };
+		B70738FADB8AC485511730F1 /* hands.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 964B2C72C033C631F6859A1D /* hands.cpp */; };
+		BAA663B0647209AC4824C07A /* SolverLogo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 251CF6AD643994D033550301 /* SolverLogo.swift */; };
+		BCBFB4B667C7B992144FA396 /* hu_bb_vs_sb in Resources */ = {isa = PBXBuildFile; fileRef = E14B49F8A5D0888DDFC66D37 /* hu_bb_vs_sb */; };
+		CFB2F90980FB08AB80CF8953 /* evaluator.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B1CCCD433A458A38C854A2D7 /* evaluator.cpp */; };
+		D5777D7BA7F64F5B3DEAD55A /* solver.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6B529409F12E6DD4C11D7C5C /* solver.cpp */; };
+		D87F9960282315EA00EC94DD /* SolverScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 619EBAFAD3FA292234FCD38B /* SolverScreen.swift */; };
+		E55570E54658DD0BE47CBE02 /* chance.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F3579B955B0F5F1BDEAE278D /* chance.cpp */; };
+		EC7350F031FBF4DECF698EAB /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9A803211A969B86476660E6E /* Assets.xcassets */; };
+		F026BFF9938C4FA8E4B256F0 /* parallel.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 21425CA7E09D437C5F94E6FE /* parallel.cpp */; };
+		F2DC840133BCB49A59843A4F /* BackgroundSolve.swift in Sources */ = {isa = PBXBuildFile; fileRef = 081A0A41A0BED5BE52AC13BF /* BackgroundSolve.swift */; };
+		F35DDB4A313959B4117ADC9A /* SolverLogo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 251CF6AD643994D033550301 /* SolverLogo.swift */; };
+/* End PBXBuildFile section */
 
-		024F42E295461C48EB809A5F = {
+/* Begin PBXContainerItemProxy section */
+		024F42E295461C48EB809A5F /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
-			containerPortal = F4B3FA7ED8B7CCDCA4546226;
+			containerPortal = F4B3FA7ED8B7CCDCA4546226 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = 54A7E3D754569E3989C35268;
 			remoteInfo = SolveWidget;
 		};
+/* End PBXContainerItemProxy section */
 
-		7C06D005ED80118E10EF5503 = {
+/* Begin PBXCopyFilesBuildPhase section */
+		7C06D005ED80118E10EF5503 /* Embed Foundation Extensions */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
 			dstPath = "";
 			dstSubfolderSpec = 13;
 			files = (
-				1802E90EDDF930D920E3E54F,
+				1802E90EDDF930D920E3E54F /* SolveWidget.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+/* End PBXCopyFilesBuildPhase section */
 
-		06E561EB1B08C90192BB7969 = {isa = PBXFileReference; lastKnownFileType = folder; path = site; sourceTree = SOURCE_ROOT; };
-		081A0A41A0BED5BE52AC13BF = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundSolve.swift; sourceTree = "<group>"; };
-		0DA69FEB7A794A8A4AC366FF = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = TurboFire.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		21425CA7E09D437C5F94E6FE = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = parallel.cpp; sourceTree = "<group>"; };
-		251CF6AD643994D033550301 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolverLogo.swift; sourceTree = "<group>"; };
-		2B68F37453B78B354522237A = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = SolveWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
-		30FA3FC9F8D21F3B58031A7A = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
-		310AC2A1D6B044829C2B46DA = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = Engine.mm; sourceTree = "<group>"; };
-		47E1097CAE29E252CA7AC8CE = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = HandEvaluator.cpp; sourceTree = "<group>"; };
-		59F4C192FB5316EAA4FB88CE = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Engine.h; sourceTree = "<group>"; };
-		619EBAFAD3FA292234FCD38B = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolverScreen.swift; sourceTree = "<group>"; };
-		6B529409F12E6DD4C11D7C5C = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = solver.cpp; sourceTree = "<group>"; };
-		75042456F0F1BCC5ED8742C1 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolveActivity.swift; sourceTree = "<group>"; };
-		7D404534DFC6D1591C0E86F4 = {isa = PBXFileReference; lastKnownFileType = image.png; path = TurboFire.png; sourceTree = "<group>"; };
-		964B2C72C033C631F6859A1D = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = hands.cpp; sourceTree = "<group>"; };
-		9A803211A969B86476660E6E = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
-		A775EB3A3F5DDDA2CA0DDD44 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Model.swift; sourceTree = "<group>"; };
-		B1CCCD433A458A38C854A2D7 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = evaluator.cpp; sourceTree = "<group>"; };
-		E14B49F8A5D0888DDFC66D37 = {isa = PBXFileReference; lastKnownFileType = folder; name = hu_bb_vs_sb; path = ../ranges/hu_bb_vs_sb; sourceTree = SOURCE_ROOT; };
-		F3579B955B0F5F1BDEAE278D = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = chance.cpp; sourceTree = "<group>"; };
-		F40ADD8F02262FF25669B472 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolveWidget.swift; sourceTree = "<group>"; };
-		F63F24C8C4940EBD3852B003 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TurboFire.swift; sourceTree = "<group>"; };
+/* Begin PBXFileReference section */
+		06E561EB1B08C90192BB7969 /* site */ = {isa = PBXFileReference; lastKnownFileType = folder; path = site; sourceTree = SOURCE_ROOT; };
+		081A0A41A0BED5BE52AC13BF /* BackgroundSolve.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundSolve.swift; sourceTree = "<group>"; };
+		0DA69FEB7A794A8A4AC366FF /* TurboFire.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = TurboFire.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		21425CA7E09D437C5F94E6FE /* parallel.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = parallel.cpp; sourceTree = "<group>"; };
+		251CF6AD643994D033550301 /* SolverLogo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolverLogo.swift; sourceTree = "<group>"; };
+		2B68F37453B78B354522237A /* SolveWidget.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = SolveWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		30FA3FC9F8D21F3B58031A7A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		310AC2A1D6B044829C2B46DA /* Engine.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = Engine.mm; sourceTree = "<group>"; };
+		47E1097CAE29E252CA7AC8CE /* HandEvaluator.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = HandEvaluator.cpp; sourceTree = "<group>"; };
+		59F4C192FB5316EAA4FB88CE /* Engine.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Engine.h; sourceTree = "<group>"; };
+		619EBAFAD3FA292234FCD38B /* SolverScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolverScreen.swift; sourceTree = "<group>"; };
+		6B529409F12E6DD4C11D7C5C /* solver.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = solver.cpp; sourceTree = "<group>"; };
+		75042456F0F1BCC5ED8742C1 /* SolveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolveActivity.swift; sourceTree = "<group>"; };
+		7D404534DFC6D1591C0E86F4 /* TurboFire.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = TurboFire.png; sourceTree = "<group>"; };
+		964B2C72C033C631F6859A1D /* hands.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = hands.cpp; sourceTree = "<group>"; };
+		9A803211A969B86476660E6E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		9ED84354CE8ABB2F51EB009C /* TurboFireMac.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = TurboFireMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A775EB3A3F5DDDA2CA0DDD44 /* Model.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Model.swift; sourceTree = "<group>"; };
+		B1CCCD433A458A38C854A2D7 /* evaluator.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = evaluator.cpp; sourceTree = "<group>"; };
+		CA385FA3927D7D9756B556A7 /* Versions.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Versions.xcconfig; sourceTree = "<group>"; };
+		E14B49F8A5D0888DDFC66D37 /* hu_bb_vs_sb */ = {isa = PBXFileReference; lastKnownFileType = folder; name = hu_bb_vs_sb; path = ../ranges/hu_bb_vs_sb; sourceTree = SOURCE_ROOT; };
+		F3579B955B0F5F1BDEAE278D /* chance.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = chance.cpp; sourceTree = "<group>"; };
+		F40ADD8F02262FF25669B472 /* SolveWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolveWidget.swift; sourceTree = "<group>"; };
+		F63F24C8C4940EBD3852B003 /* TurboFire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TurboFire.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
 
-		09A382964ACABB479D448F5A = {
+/* Begin PBXGroup section */
+		09A382964ACABB479D448F5A /* omp */ = {
 			isa = PBXGroup;
 			children = (
-				47E1097CAE29E252CA7AC8CE,
+				47E1097CAE29E252CA7AC8CE /* HandEvaluator.cpp */,
 			);
 			path = omp;
 			sourceTree = "<group>";
 		};
-		44EAE2798596CCE5E678616D = {
+		44EAE2798596CCE5E678616D /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				2B68F37453B78B354522237A,
-				0DA69FEB7A794A8A4AC366FF,
+				2B68F37453B78B354522237A /* SolveWidget.appex */,
+				0DA69FEB7A794A8A4AC366FF /* TurboFire.app */,
+				9ED84354CE8ABB2F51EB009C /* TurboFireMac.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
 		};
-		A6E371D6FFED104158B212D8 = {
+		A6E371D6FFED104158B212D8 /* Island */ = {
 			isa = PBXGroup;
 			children = (
-				30FA3FC9F8D21F3B58031A7A,
-				F40ADD8F02262FF25669B472,
+				30FA3FC9F8D21F3B58031A7A /* Info.plist */,
+				F40ADD8F02262FF25669B472 /* SolveWidget.swift */,
 			);
 			path = Island;
 			sourceTree = "<group>";
 		};
-		CB4FDD7DB6CA1EE9DB1281E2 = {
+		CB4FDD7DB6CA1EE9DB1281E2 /* Shared */ = {
 			isa = PBXGroup;
 			children = (
-				75042456F0F1BCC5ED8742C1,
+				75042456F0F1BCC5ED8742C1 /* SolveActivity.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
 		};
-		E3E4F75EA0E4F49362F3B0A4 = {
+		DFD0C7A4E1B7A40BEEF13B40 /* ios */ = {
 			isa = PBXGroup;
 			children = (
-				9A803211A969B86476660E6E,
-				081A0A41A0BED5BE52AC13BF,
-				59F4C192FB5316EAA4FB88CE,
-				310AC2A1D6B044829C2B46DA,
-				A775EB3A3F5DDDA2CA0DDD44,
-				251CF6AD643994D033550301,
-				619EBAFAD3FA292234FCD38B,
-				F63F24C8C4940EBD3852B003,
+				CA385FA3927D7D9756B556A7 /* Versions.xcconfig */,
+			);
+			name = ios;
+			path = .;
+			sourceTree = "<group>";
+		};
+		E3E4F75EA0E4F49362F3B0A4 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				9A803211A969B86476660E6E /* Assets.xcassets */,
+				081A0A41A0BED5BE52AC13BF /* BackgroundSolve.swift */,
+				59F4C192FB5316EAA4FB88CE /* Engine.h */,
+				310AC2A1D6B044829C2B46DA /* Engine.mm */,
+				A775EB3A3F5DDDA2CA0DDD44 /* Model.swift */,
+				251CF6AD643994D033550301 /* SolverLogo.swift */,
+				619EBAFAD3FA292234FCD38B /* SolverScreen.swift */,
+				F63F24C8C4940EBD3852B003 /* TurboFire.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -122,47 +159,68 @@
 		E770D9BE9AB620B41DFC2969 = {
 			isa = PBXGroup;
 			children = (
-				E14B49F8A5D0888DDFC66D37,
-				06E561EB1B08C90192BB7969,
-				E3E4F75EA0E4F49362F3B0A4,
-				A6E371D6FFED104158B212D8,
-				CB4FDD7DB6CA1EE9DB1281E2,
-				FD867BDE279879381BBAFC6E,
-				EE53BB1A9114F39287553077,
-				44EAE2798596CCE5E678616D,
+				E14B49F8A5D0888DDFC66D37 /* hu_bb_vs_sb */,
+				06E561EB1B08C90192BB7969 /* site */,
+				E3E4F75EA0E4F49362F3B0A4 /* App */,
+				DFD0C7A4E1B7A40BEEF13B40 /* ios */,
+				A6E371D6FFED104158B212D8 /* Island */,
+				CB4FDD7DB6CA1EE9DB1281E2 /* Shared */,
+				FD867BDE279879381BBAFC6E /* solver */,
+				EE53BB1A9114F39287553077 /* SolverLogo.imageset */,
+				44EAE2798596CCE5E678616D /* Products */,
 			);
 			sourceTree = "<group>";
 		};
-		EE53BB1A9114F39287553077 = {
+		EE53BB1A9114F39287553077 /* SolverLogo.imageset */ = {
 			isa = PBXGroup;
 			children = (
-				7D404534DFC6D1591C0E86F4,
+				7D404534DFC6D1591C0E86F4 /* TurboFire.png */,
 			);
 			name = SolverLogo.imageset;
 			path = App/Assets.xcassets/SolverLogo.imageset;
 			sourceTree = "<group>";
 		};
-		FD867BDE279879381BBAFC6E = {
+		FD867BDE279879381BBAFC6E /* solver */ = {
 			isa = PBXGroup;
 			children = (
-				F3579B955B0F5F1BDEAE278D,
-				B1CCCD433A458A38C854A2D7,
-				964B2C72C033C631F6859A1D,
-				21425CA7E09D437C5F94E6FE,
-				6B529409F12E6DD4C11D7C5C,
-				09A382964ACABB479D448F5A,
+				F3579B955B0F5F1BDEAE278D /* chance.cpp */,
+				B1CCCD433A458A38C854A2D7 /* evaluator.cpp */,
+				964B2C72C033C631F6859A1D /* hands.cpp */,
+				21425CA7E09D437C5F94E6FE /* parallel.cpp */,
+				6B529409F12E6DD4C11D7C5C /* solver.cpp */,
+				09A382964ACABB479D448F5A /* omp */,
 			);
 			name = solver;
 			path = ../solver;
 			sourceTree = "<group>";
 		};
+/* End PBXGroup section */
 
-		54A7E3D754569E3989C35268 = {
+/* Begin PBXNativeTarget section */
+		1163BC77FD9280625399CD84 /* TurboFireMac */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 4A592D8C97D23C2A7C510D3F;
+			buildConfigurationList = 0E298591676E90F32006A5A5 /* Build configuration list for PBXNativeTarget "TurboFireMac" */;
 			buildPhases = (
-				8B7E292C2E2CB8F9BB058078,
-				770893BE5230FD6C25EFF4BC,
+				F64A4D14C3344AA2486CD799 /* Sources */,
+				992A7DBCF19C990B3C5C708A /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = TurboFireMac;
+			packageProductDependencies = (
+			);
+			productName = TurboFireMac;
+			productReference = 9ED84354CE8ABB2F51EB009C /* TurboFireMac.app */;
+			productType = "com.apple.product-type.application";
+		};
+		54A7E3D754569E3989C35268 /* SolveWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4A592D8C97D23C2A7C510D3F /* Build configuration list for PBXNativeTarget "SolveWidget" */;
+			buildPhases = (
+				8B7E292C2E2CB8F9BB058078 /* Sources */,
+				770893BE5230FD6C25EFF4BC /* Resources */,
 			);
 			buildRules = (
 			);
@@ -172,36 +230,41 @@
 			packageProductDependencies = (
 			);
 			productName = SolveWidget;
-			productReference = 2B68F37453B78B354522237A;
+			productReference = 2B68F37453B78B354522237A /* SolveWidget.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
-		BB2344B1E26E1AEE578F36A2 = {
+		BB2344B1E26E1AEE578F36A2 /* TurboFire */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 93F3BF2CD0FF3362B2C472A4;
+			buildConfigurationList = 93F3BF2CD0FF3362B2C472A4 /* Build configuration list for PBXNativeTarget "TurboFire" */;
 			buildPhases = (
-				517A7B68F2221375882FD5B9,
-				D89138C5F8DC7607E9B4409C,
-				7C06D005ED80118E10EF5503,
+				517A7B68F2221375882FD5B9 /* Sources */,
+				D89138C5F8DC7607E9B4409C /* Resources */,
+				7C06D005ED80118E10EF5503 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
-				5B2A028F33B297239A937F33,
+				5B2A028F33B297239A937F33 /* PBXTargetDependency */,
 			);
 			name = TurboFire;
 			packageProductDependencies = (
 			);
 			productName = TurboFire;
-			productReference = 0DA69FEB7A794A8A4AC366FF;
+			productReference = 0DA69FEB7A794A8A4AC366FF /* TurboFire.app */;
 			productType = "com.apple.product-type.application";
 		};
+/* End PBXNativeTarget section */
 
-		F4B3FA7ED8B7CCDCA4546226 = {
+/* Begin PBXProject section */
+		F4B3FA7ED8B7CCDCA4546226 /* Project object */ = {
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
+					1163BC77FD9280625399CD84 = {
+						DevelopmentTeam = S7ENF7XGF9;
+					};
 					54A7E3D754569E3989C35268 = {
 						DevelopmentTeam = S7ENF7XGF9;
 					};
@@ -210,7 +273,7 @@
 					};
 				};
 			};
-			buildConfigurationList = 7115953CA90ACB028A0590BB;
+			buildConfigurationList = 7115953CA90ACB028A0590BB /* Build configuration list for PBXProject "TurboFire" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -220,71 +283,141 @@
 			mainGroup = E770D9BE9AB620B41DFC2969;
 			minimizedProjectReferenceProxies = 1;
 			preferredProjectObjectVersion = 77;
-			productRefGroup = 44EAE2798596CCE5E678616D;
+			productRefGroup = 44EAE2798596CCE5E678616D /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				BB2344B1E26E1AEE578F36A2,
-				54A7E3D754569E3989C35268,
+				1163BC77FD9280625399CD84 /* TurboFireMac */,
+				BB2344B1E26E1AEE578F36A2 /* TurboFire */,
+				54A7E3D754569E3989C35268 /* SolveWidget */,
 			);
 		};
+/* End PBXProject section */
 
-		770893BE5230FD6C25EFF4BC = {
+/* Begin PBXResourcesBuildPhase section */
+		770893BE5230FD6C25EFF4BC /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				30221D2B993B9D6427B625DD,
+				30221D2B993B9D6427B625DD /* TurboFire.png in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		D89138C5F8DC7607E9B4409C = {
+		992A7DBCF19C990B3C5C708A /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				AF86E6BBE555132C384F4979,
-				BCBFB4B667C7B992144FA396,
-				42222EB21B60A7EB6EEDE2CC,
+				EC7350F031FBF4DECF698EAB /* Assets.xcassets in Resources */,
+				89329F880352AF1A6599A477 /* hu_bb_vs_sb in Resources */,
+				8E5459F310EACF5299200A74 /* site in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		D89138C5F8DC7607E9B4409C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AF86E6BBE555132C384F4979 /* Assets.xcassets in Resources */,
+				BCBFB4B667C7B992144FA396 /* hu_bb_vs_sb in Resources */,
+				42222EB21B60A7EB6EEDE2CC /* site in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
-		517A7B68F2221375882FD5B9 = {
+/* Begin PBXSourcesBuildPhase section */
+		517A7B68F2221375882FD5B9 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				F2DC840133BCB49A59843A4F,
-				6E2DC01C095F763F80359A37,
-				A6E45BD9C10CE19B843F1A0E,
-				9656B671F562685B08A8ADD2,
-				19613C5A839E6158DD6AC1F2,
-				BAA663B0647209AC4824C07A,
-				D87F9960282315EA00EC94DD,
-				63BA9C2DC583D6B718A2871D,
-				8C37E7368F0F588F23300188,
-				CFB2F90980FB08AB80CF8953,
-				7136AE2ED88099068039BEA5,
-				F026BFF9938C4FA8E4B256F0,
-				D5777D7BA7F64F5B3DEAD55A,
+				F2DC840133BCB49A59843A4F /* BackgroundSolve.swift in Sources */,
+				6E2DC01C095F763F80359A37 /* Engine.mm in Sources */,
+				A6E45BD9C10CE19B843F1A0E /* HandEvaluator.cpp in Sources */,
+				9656B671F562685B08A8ADD2 /* Model.swift in Sources */,
+				19613C5A839E6158DD6AC1F2 /* SolveActivity.swift in Sources */,
+				BAA663B0647209AC4824C07A /* SolverLogo.swift in Sources */,
+				D87F9960282315EA00EC94DD /* SolverScreen.swift in Sources */,
+				63BA9C2DC583D6B718A2871D /* TurboFire.swift in Sources */,
+				8C37E7368F0F588F23300188 /* chance.cpp in Sources */,
+				CFB2F90980FB08AB80CF8953 /* evaluator.cpp in Sources */,
+				7136AE2ED88099068039BEA5 /* hands.cpp in Sources */,
+				F026BFF9938C4FA8E4B256F0 /* parallel.cpp in Sources */,
+				D5777D7BA7F64F5B3DEAD55A /* solver.cpp in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		8B7E292C2E2CB8F9BB058078 = {
+		8B7E292C2E2CB8F9BB058078 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				09D5B79D78BE7D5CD2C0C617,
-				2F4606727B9C505592B7F80B,
+				09D5B79D78BE7D5CD2C0C617 /* SolveActivity.swift in Sources */,
+				2F4606727B9C505592B7F80B /* SolveWidget.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		F64A4D14C3344AA2486CD799 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				88FBE05D9CD748B2269F6D37 /* BackgroundSolve.swift in Sources */,
+				6154837F06BF979235056C5F /* Engine.mm in Sources */,
+				1CEAEBA308BCFFEFD7963839 /* HandEvaluator.cpp in Sources */,
+				03CD01A9DC8DBB8F2AC866DA /* Model.swift in Sources */,
+				1717F9D60BE2788F39B5F294 /* SolveActivity.swift in Sources */,
+				F35DDB4A313959B4117ADC9A /* SolverLogo.swift in Sources */,
+				077D999758370505905A873E /* SolverScreen.swift in Sources */,
+				B3BE76EE9A478C58028AA77A /* TurboFire.swift in Sources */,
+				E55570E54658DD0BE47CBE02 /* chance.cpp in Sources */,
+				2529CE8028B16F5770FFF0B7 /* evaluator.cpp in Sources */,
+				B70738FADB8AC485511730F1 /* hands.cpp in Sources */,
+				632E8A91CA3887938D2D29E3 /* parallel.cpp in Sources */,
+				3E83575FF752D73DB132767A /* solver.cpp in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
 
-		5B2A028F33B297239A937F33 = {
+/* Begin PBXTargetDependency section */
+		5B2A028F33B297239A937F33 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = 54A7E3D754569E3989C35268;
-			targetProxy = 024F42E295461C48EB809A5F;
+			target = 54A7E3D754569E3989C35268 /* SolveWidget */;
+			targetProxy = 024F42E295461C48EB809A5F /* PBXContainerItemProxy */;
 		};
+/* End PBXTargetDependency section */
 
-		614B80A4FA7D20796A354996 = {
+/* Begin XCBuildConfiguration section */
+		0AB42AD6A55C79C7CDBEC721 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CURRENT_PROJECT_VERSION = "$(MACOS_BUILD)";
+				DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER = NO;
+				DEVELOPMENT_TEAM = S7ENF7XGF9;
+				GCC_OPTIMIZATION_LEVEL = 2;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = "$(MACOS_VERSION)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.turbofire.solver.mac;
+				PRODUCT_NAME = TurboFire;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = macosx;
+				SUPPORTS_MACCATALYST = YES;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_OBJC_BRIDGING_HEADER = App/Engine.h;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		614B80A4FA7D20796A354996 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
@@ -304,7 +437,38 @@
 			};
 			name = Debug;
 		};
-		9E467504288A40729140FDE3 = {
+		7EB6BFC0C5FC4798139E7FDB /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CURRENT_PROJECT_VERSION = "$(MACOS_BUILD)";
+				DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER = NO;
+				DEVELOPMENT_TEAM = S7ENF7XGF9;
+				GCC_OPTIMIZATION_LEVEL = 2;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = "$(MACOS_VERSION)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.turbofire.solver.mac;
+				PRODUCT_NAME = TurboFire;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = macosx;
+				SUPPORTS_MACCATALYST = YES;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_OBJC_BRIDGING_HEADER = App/Engine.h;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		9E467504288A40729140FDE3 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -331,7 +495,7 @@
 			};
 			name = Release;
 		};
-		A5B8A220CCA321F8B7E44305 = {
+		A5B8A220CCA321F8B7E44305 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -358,8 +522,9 @@
 			};
 			name = Debug;
 		};
-		C71BCE95E929BF0596347938 = {
+		C71BCE95E929BF0596347938 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = CA385FA3927D7D9756B556A7 /* Versions.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -392,7 +557,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = "$(IOS_BUILD)";
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -410,7 +575,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				MARKETING_VERSION = 1.2.1;
+				MARKETING_VERSION = "$(IOS_VERSION)";
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -422,7 +587,7 @@
 			};
 			name = Debug;
 		};
-		DE4EA68DA88DBB5CC638BE05 = {
+		DE4EA68DA88DBB5CC638BE05 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
@@ -442,8 +607,9 @@
 			};
 			name = Release;
 		};
-		FD00C9BE144149919C97A7D6 = {
+		FD00C9BE144149919C97A7D6 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = CA385FA3927D7D9756B556A7 /* Versions.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -476,7 +642,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = "$(IOS_BUILD)";
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -488,7 +654,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				MARKETING_VERSION = 1.2.1;
+				MARKETING_VERSION = "$(IOS_VERSION)";
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -499,34 +665,46 @@
 			};
 			name = Release;
 		};
+/* End XCBuildConfiguration section */
 
-		4A592D8C97D23C2A7C510D3F = {
+/* Begin XCConfigurationList section */
+		0E298591676E90F32006A5A5 /* Build configuration list for PBXNativeTarget "TurboFireMac" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				614B80A4FA7D20796A354996,
-				DE4EA68DA88DBB5CC638BE05,
+				7EB6BFC0C5FC4798139E7FDB /* Debug */,
+				0AB42AD6A55C79C7CDBEC721 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
 		};
-		7115953CA90ACB028A0590BB = {
+		4A592D8C97D23C2A7C510D3F /* Build configuration list for PBXNativeTarget "SolveWidget" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				C71BCE95E929BF0596347938,
-				FD00C9BE144149919C97A7D6,
+				614B80A4FA7D20796A354996 /* Debug */,
+				DE4EA68DA88DBB5CC638BE05 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
 		};
-		93F3BF2CD0FF3362B2C472A4 = {
+		7115953CA90ACB028A0590BB /* Build configuration list for PBXProject "TurboFire" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				A5B8A220CCA321F8B7E44305,
-				9E467504288A40729140FDE3,
+				C71BCE95E929BF0596347938 /* Debug */,
+				FD00C9BE144149919C97A7D6 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
 		};
+		93F3BF2CD0FF3362B2C472A4 /* Build configuration list for PBXNativeTarget "TurboFire" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A5B8A220CCA321F8B7E44305 /* Debug */,
+				9E467504288A40729140FDE3 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
 	};
-	rootObject = F4B3FA7ED8B7CCDCA4546226;
+	rootObject = F4B3FA7ED8B7CCDCA4546226 /* Project object */;
 }

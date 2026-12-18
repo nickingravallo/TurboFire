@@ -56,7 +56,7 @@ struct Session {
         betting.fill(rules);
         solver = std::make_unique<Solver>(flop, hero, villain, true, betting, 0, true);
         solver->scratch_directory = NSTemporaryDirectory().fileSystemRepresentation;
-#if !TARGET_OS_SIMULATOR
+#if !TARGET_OS_SIMULATOR && !TARGET_OS_MACCATALYST
         solver->should_spill = [] {
             const auto available = os_proc_available_memory();
             if (available < 128ULL * 1024 * 1024)

@@ -1,4 +1,3 @@
-import ActivityKit
 import Foundation
 import SwiftUI
 
@@ -15,6 +14,9 @@ extension Font {
         return .custom(bold ? "Helvetica-Bold" : "Helvetica", size: size, relativeTo: style)
     }
 }
+
+#if !targetEnvironment(macCatalyst)
+import ActivityKit
 
 struct SolveActivity: ActivityAttributes {
     static let url = URL(string: "turbofire://solve")!
@@ -37,3 +39,4 @@ struct SolveActivity: ActivityAttributes {
         }
     }
 }
+#endif
