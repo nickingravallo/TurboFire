@@ -13,9 +13,9 @@ targetTemplates:
     sources:
       - App
       - Shared
-      - path: site
-        type: folder
-      - path: ../ranges/hu_bb_vs_sb
+      - path: starter.lzfse
+        buildPhase: resources
+      - path: ../solver/ranges/hu_bb_vs_sb
         type: folder
       - path: ../solver
         includes:
@@ -49,6 +49,9 @@ targets:
       MARKETING_VERSION: $(MACOS_VERSION)
   TurboFire:
     templates: [SolverApp]
+    sources:
+      - path: site
+        type: folder
     dependencies:
       - target: SolveWidget
     settings:

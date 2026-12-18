@@ -10,6 +10,7 @@
 		03CD01A9DC8DBB8F2AC866DA /* Model.swift in Sources */ = {isa = PBXBuildFile; fileRef = A775EB3A3F5DDDA2CA0DDD44 /* Model.swift */; };
 		077D999758370505905A873E /* SolverScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 619EBAFAD3FA292234FCD38B /* SolverScreen.swift */; };
 		09D5B79D78BE7D5CD2C0C617 /* SolveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75042456F0F1BCC5ED8742C1 /* SolveActivity.swift */; };
+		108896C99EB9B51AD1B0BFFF /* starter.lzfse in Resources */ = {isa = PBXBuildFile; fileRef = BA5B7E4FC19225D5D2763AAC /* starter.lzfse */; };
 		1717F9D60BE2788F39B5F294 /* SolveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75042456F0F1BCC5ED8742C1 /* SolveActivity.swift */; };
 		1802E90EDDF930D920E3E54F /* SolveWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 2B68F37453B78B354522237A /* SolveWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		19613C5A839E6158DD6AC1F2 /* SolveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75042456F0F1BCC5ED8742C1 /* SolveActivity.swift */; };
@@ -27,8 +28,8 @@
 		88FBE05D9CD748B2269F6D37 /* BackgroundSolve.swift in Sources */ = {isa = PBXBuildFile; fileRef = 081A0A41A0BED5BE52AC13BF /* BackgroundSolve.swift */; };
 		89329F880352AF1A6599A477 /* hu_bb_vs_sb in Resources */ = {isa = PBXBuildFile; fileRef = E14B49F8A5D0888DDFC66D37 /* hu_bb_vs_sb */; };
 		8C37E7368F0F588F23300188 /* chance.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F3579B955B0F5F1BDEAE278D /* chance.cpp */; };
-		8E5459F310EACF5299200A74 /* site in Resources */ = {isa = PBXBuildFile; fileRef = 06E561EB1B08C90192BB7969 /* site */; };
 		9656B671F562685B08A8ADD2 /* Model.swift in Sources */ = {isa = PBXBuildFile; fileRef = A775EB3A3F5DDDA2CA0DDD44 /* Model.swift */; };
+		9674C9A01240C97A7E26DF66 /* starter.lzfse in Resources */ = {isa = PBXBuildFile; fileRef = BA5B7E4FC19225D5D2763AAC /* starter.lzfse */; };
 		A6E45BD9C10CE19B843F1A0E /* HandEvaluator.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 47E1097CAE29E252CA7AC8CE /* HandEvaluator.cpp */; };
 		AF86E6BBE555132C384F4979 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9A803211A969B86476660E6E /* Assets.xcassets */; };
 		B3BE76EE9A478C58028AA77A /* TurboFire.swift in Sources */ = {isa = PBXBuildFile; fileRef = F63F24C8C4940EBD3852B003 /* TurboFire.swift */; };
@@ -89,8 +90,9 @@
 		9ED84354CE8ABB2F51EB009C /* TurboFireMac.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = TurboFireMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A775EB3A3F5DDDA2CA0DDD44 /* Model.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Model.swift; sourceTree = "<group>"; };
 		B1CCCD433A458A38C854A2D7 /* evaluator.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = evaluator.cpp; sourceTree = "<group>"; };
+		BA5B7E4FC19225D5D2763AAC /* starter.lzfse */ = {isa = PBXFileReference; path = starter.lzfse; sourceTree = "<group>"; };
 		CA385FA3927D7D9756B556A7 /* Versions.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Versions.xcconfig; sourceTree = "<group>"; };
-		E14B49F8A5D0888DDFC66D37 /* hu_bb_vs_sb */ = {isa = PBXFileReference; lastKnownFileType = folder; name = hu_bb_vs_sb; path = ../ranges/hu_bb_vs_sb; sourceTree = SOURCE_ROOT; };
+		E14B49F8A5D0888DDFC66D37 /* hu_bb_vs_sb */ = {isa = PBXFileReference; lastKnownFileType = folder; name = hu_bb_vs_sb; path = ../solver/ranges/hu_bb_vs_sb; sourceTree = SOURCE_ROOT; };
 		F3579B955B0F5F1BDEAE278D /* chance.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = chance.cpp; sourceTree = "<group>"; };
 		F40ADD8F02262FF25669B472 /* SolveWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolveWidget.swift; sourceTree = "<group>"; };
 		F63F24C8C4940EBD3852B003 /* TurboFire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TurboFire.swift; sourceTree = "<group>"; };
@@ -161,6 +163,7 @@
 			children = (
 				E14B49F8A5D0888DDFC66D37 /* hu_bb_vs_sb */,
 				06E561EB1B08C90192BB7969 /* site */,
+				BA5B7E4FC19225D5D2763AAC /* starter.lzfse */,
 				E3E4F75EA0E4F49362F3B0A4 /* App */,
 				DFD0C7A4E1B7A40BEEF13B40 /* ios */,
 				A6E371D6FFED104158B212D8 /* Island */,
@@ -309,7 +312,7 @@
 			files = (
 				EC7350F031FBF4DECF698EAB /* Assets.xcassets in Resources */,
 				89329F880352AF1A6599A477 /* hu_bb_vs_sb in Resources */,
-				8E5459F310EACF5299200A74 /* site in Resources */,
+				108896C99EB9B51AD1B0BFFF /* starter.lzfse in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -320,6 +323,7 @@
 				AF86E6BBE555132C384F4979 /* Assets.xcassets in Resources */,
 				BCBFB4B667C7B992144FA396 /* hu_bb_vs_sb in Resources */,
 				42222EB21B60A7EB6EEDE2CC /* site in Resources */,
+				9674C9A01240C97A7E26DF66 /* starter.lzfse in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

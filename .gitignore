@@ -2,16 +2,13 @@
 *.so
 *.dylib
 *.o.d
-ranges/
-!/ranges/
 data/
 output/
 omp/
-/build/
+/solver/build/
 /notes/
 /turbofire
 /solver/turbofire
-dist/
 __pycache__/
 *.py[cod]
 .venv/
@@ -26,13 +23,6 @@ venv/
 *.swp
 *~
 !/solver/omp/
-
-node_modules/
-/web/.vite/
-/web/coverage/
-npm-debug.log*
-/web/.vite-temp/
-/web/*.log
 
 xcuserdata/
 /ios/*.xcodeproj/project.xcworkspace/contents.xcworkspacedata

@@ -126,7 +126,7 @@ struct Session {
                 self->_session = std::make_unique<Session>(body);
                 self->_session->solver->progress = progress;
                 if ([body[@"starter"] boolValue]) {
-                    NSURL *url = [NSBundle.mainBundle URLForResource:@"starter" withExtension:@"lzfse" subdirectory:@"site"];
+                    NSURL *url = [NSBundle.mainBundle URLForResource:@"starter" withExtension:@"lzfse"];
                     NSData *packed = url ? [NSData dataWithContentsOfURL:url] : nil;
                     NSData *data = [packed decompressedDataUsingAlgorithm:NSDataCompressionAlgorithmLZFSE error:nil];
                     if (data) {
