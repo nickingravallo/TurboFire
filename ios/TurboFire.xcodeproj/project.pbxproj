@@ -20,7 +20,6 @@
 		2F4606727B9C505592B7F80B /* SolveWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = F40ADD8F02262FF25669B472 /* SolveWidget.swift */; };
 		30221D2B993B9D6427B625DD /* TurboFire.png in Resources */ = {isa = PBXBuildFile; fileRef = 7D404534DFC6D1591C0E86F4 /* TurboFire.png */; };
 		3E83575FF752D73DB132767A /* solver.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6B529409F12E6DD4C11D7C5C /* solver.cpp */; };
-		42222EB21B60A7EB6EEDE2CC /* site in Resources */ = {isa = PBXBuildFile; fileRef = 06E561EB1B08C90192BB7969 /* site */; };
 		6154837F06BF979235056C5F /* Engine.mm in Sources */ = {isa = PBXBuildFile; fileRef = 310AC2A1D6B044829C2B46DA /* Engine.mm */; };
 		632E8A91CA3887938D2D29E3 /* parallel.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 21425CA7E09D437C5F94E6FE /* parallel.cpp */; };
 		63BA9C2DC583D6B718A2871D /* TurboFire.swift in Sources */ = {isa = PBXBuildFile; fileRef = F63F24C8C4940EBD3852B003 /* TurboFire.swift */; };
@@ -73,7 +72,6 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		06E561EB1B08C90192BB7969 /* site */ = {isa = PBXFileReference; lastKnownFileType = folder; path = site; sourceTree = SOURCE_ROOT; };
 		081A0A41A0BED5BE52AC13BF /* BackgroundSolve.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundSolve.swift; sourceTree = "<group>"; };
 		0DA69FEB7A794A8A4AC366FF /* TurboFire.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = TurboFire.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		21425CA7E09D437C5F94E6FE /* parallel.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = parallel.cpp; sourceTree = "<group>"; };
@@ -165,7 +163,6 @@
 			isa = PBXGroup;
 			children = (
 				E14B49F8A5D0888DDFC66D37 /* hu_bb_vs_sb */,
-				06E561EB1B08C90192BB7969 /* site */,
 				BA5B7E4FC19225D5D2763AAC /* starter.lzfse */,
 				E3E4F75EA0E4F49362F3B0A4 /* App */,
 				DFD0C7A4E1B7A40BEEF13B40 /* ios */,
@@ -328,7 +325,6 @@
 				AF86E6BBE555132C384F4979 /* Assets.xcassets in Resources */,
 				16C4E02CF88C7F539147953D /* LICENSE-OMPEval.txt in Resources */,
 				BCBFB4B667C7B992144FA396 /* hu_bb_vs_sb in Resources */,
-				42222EB21B60A7EB6EEDE2CC /* site in Resources */,
 				9674C9A01240C97A7E26DF66 /* starter.lzfse in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

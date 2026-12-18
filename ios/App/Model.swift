@@ -1,8 +1,5 @@
 import Foundation
 import UIKit
-#if !targetEnvironment(macCatalyst)
-import WebKit
-#endif
 
 let players = ["hero", "villain"]
 let ranks = Array("AKQJT98765432")
@@ -426,20 +423,7 @@ struct SolveEstimate {
         guard !ready else { return }
         let preload = Task.detached(priority: .userInitiated) { RangePreset.defaults }
         await BackgroundSolve.dismissPreviousActivities()
-        var data = UserDefaults.standard.data(forKey: "setup")
-        #if !targetEnvironment(macCatalyst)
-        if data == nil, let url = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "site") {
-            let view = WKWebView()
-            view.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
-            for _ in 0..<100 {
-                try? await Task.sleep(for: .milliseconds(20))
-                if !view.isLoading { break }
-            }
-            if let json = try? await view.evaluateJavaScript("localStorage.getItem('turbofire.settings.v1')") as? String {
-                data = Data(json.utf8)
-            }
-        }
-        #endif
+        let data = UserDefaults.standard.data(forKey: "setup")
         presets = await preload.value
         if let data, var saved = try? JSONDecoder().decode(Setup.self, from: data),
            saved.board.count == 5, players.allSatisfy({ saved.bets[$0]?.count == 3 && saved.ranges[$0] != nil }) {

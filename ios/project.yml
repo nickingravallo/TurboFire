@@ -51,9 +51,6 @@ targets:
       MARKETING_VERSION: $(MACOS_VERSION)
   TurboFire:
     templates: [SolverApp]
-    sources:
-      - path: site
-        type: folder
     dependencies:
       - target: SolveWidget
     settings:
