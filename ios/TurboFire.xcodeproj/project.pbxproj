@@ -11,6 +11,7 @@
 		077D999758370505905A873E /* SolverScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 619EBAFAD3FA292234FCD38B /* SolverScreen.swift */; };
 		09D5B79D78BE7D5CD2C0C617 /* SolveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75042456F0F1BCC5ED8742C1 /* SolveActivity.swift */; };
 		108896C99EB9B51AD1B0BFFF /* starter.lzfse in Resources */ = {isa = PBXBuildFile; fileRef = BA5B7E4FC19225D5D2763AAC /* starter.lzfse */; };
+		16C4E02CF88C7F539147953D /* LICENSE-OMPEval.txt in Resources */ = {isa = PBXBuildFile; fileRef = 908CF1B1B94D825D6684F445 /* LICENSE-OMPEval.txt */; };
 		1717F9D60BE2788F39B5F294 /* SolveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75042456F0F1BCC5ED8742C1 /* SolveActivity.swift */; };
 		1802E90EDDF930D920E3E54F /* SolveWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 2B68F37453B78B354522237A /* SolveWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		19613C5A839E6158DD6AC1F2 /* SolveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75042456F0F1BCC5ED8742C1 /* SolveActivity.swift */; };
@@ -35,6 +36,7 @@
 		B3BE76EE9A478C58028AA77A /* TurboFire.swift in Sources */ = {isa = PBXBuildFile; fileRef = F63F24C8C4940EBD3852B003 /* TurboFire.swift */; };
 		B70738FADB8AC485511730F1 /* hands.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 964B2C72C033C631F6859A1D /* hands.cpp */; };
 		BAA663B0647209AC4824C07A /* SolverLogo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 251CF6AD643994D033550301 /* SolverLogo.swift */; };
+		BAEE8CEC3938A2CBEA94FC21 /* LICENSE-OMPEval.txt in Resources */ = {isa = PBXBuildFile; fileRef = 908CF1B1B94D825D6684F445 /* LICENSE-OMPEval.txt */; };
 		BCBFB4B667C7B992144FA396 /* hu_bb_vs_sb in Resources */ = {isa = PBXBuildFile; fileRef = E14B49F8A5D0888DDFC66D37 /* hu_bb_vs_sb */; };
 		CFB2F90980FB08AB80CF8953 /* evaluator.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B1CCCD433A458A38C854A2D7 /* evaluator.cpp */; };
 		D5777D7BA7F64F5B3DEAD55A /* solver.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6B529409F12E6DD4C11D7C5C /* solver.cpp */; };
@@ -85,6 +87,7 @@
 		6B529409F12E6DD4C11D7C5C /* solver.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = solver.cpp; sourceTree = "<group>"; };
 		75042456F0F1BCC5ED8742C1 /* SolveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolveActivity.swift; sourceTree = "<group>"; };
 		7D404534DFC6D1591C0E86F4 /* TurboFire.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = TurboFire.png; sourceTree = "<group>"; };
+		908CF1B1B94D825D6684F445 /* LICENSE-OMPEval.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "LICENSE-OMPEval.txt"; sourceTree = "<group>"; };
 		964B2C72C033C631F6859A1D /* hands.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = hands.cpp; sourceTree = "<group>"; };
 		9A803211A969B86476660E6E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		9ED84354CE8ABB2F51EB009C /* TurboFireMac.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = TurboFireMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -189,6 +192,7 @@
 				F3579B955B0F5F1BDEAE278D /* chance.cpp */,
 				B1CCCD433A458A38C854A2D7 /* evaluator.cpp */,
 				964B2C72C033C631F6859A1D /* hands.cpp */,
+				908CF1B1B94D825D6684F445 /* LICENSE-OMPEval.txt */,
 				21425CA7E09D437C5F94E6FE /* parallel.cpp */,
 				6B529409F12E6DD4C11D7C5C /* solver.cpp */,
 				09A382964ACABB479D448F5A /* omp */,
@@ -311,6 +315,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				EC7350F031FBF4DECF698EAB /* Assets.xcassets in Resources */,
+				BAEE8CEC3938A2CBEA94FC21 /* LICENSE-OMPEval.txt in Resources */,
 				89329F880352AF1A6599A477 /* hu_bb_vs_sb in Resources */,
 				108896C99EB9B51AD1B0BFFF /* starter.lzfse in Resources */,
 			);
@@ -321,6 +326,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				AF86E6BBE555132C384F4979 /* Assets.xcassets in Resources */,
+				16C4E02CF88C7F539147953D /* LICENSE-OMPEval.txt in Resources */,
 				BCBFB4B667C7B992144FA396 /* hu_bb_vs_sb in Resources */,
 				42222EB21B60A7EB6EEDE2CC /* site in Resources */,
 				9674C9A01240C97A7E26DF66 /* starter.lzfse in Resources */,

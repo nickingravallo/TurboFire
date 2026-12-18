@@ -16,6 +16,7 @@ app:
 	$(XCODE) -scheme TurboFireMac -destination 'generic/platform=macOS,variant=Mac Catalyst' MACOS_VERSION=$(MACOS_VERSION) MACOS_BUILD=$(MACOS_BUILD)
 	mkdir -p $(MAC_APP)
 	rsync -a --delete $(PRODUCTS)/Release-maccatalyst/TurboFire.app/ $(MAC_APP)/
+	cmp ../solver/LICENSE-OMPEval.txt $(MAC_APP)/Contents/Resources/LICENSE-OMPEval.txt
 	codesign --force --sign - $(MAC_APP)
 
 check-app: app
@@ -29,6 +30,7 @@ ipa:
 	rsync -a --delete $(PRODUCTS)/Release-iphoneos/TurboFire.app/ build/ios-package/Payload/TurboFire.app/
 	test "$$(plutil -extract CFBundleShortVersionString raw build/ios-package/Payload/TurboFire.app/Info.plist)" = "$(IOS_VERSION)"
 	test -z "$$(find build/ios-package/Payload -iname '*.mobileprovision' -o -iname '*.p12' -o -iname '*.p8' -o -name _CodeSignature)"
+	cmp ../solver/LICENSE-OMPEval.txt build/ios-package/Payload/TurboFire.app/LICENSE-OMPEval.txt
 	ditto -c -k --norsrc --keepParent build/ios-package/Payload $(IPA)
 	unzip -tq $(IPA)
 
