@@ -227,6 +227,48 @@ struct Step {
     let node: Position
 }
 
+func spotReport(steps: [Step], index: Int, hand: Int?) -> String {
+    let step = steps[index]
+    let node = step.node
+    func number(_ value: Double) -> String {
+        String(format: "%.4g", locale: Locale(identifier: "en_US_POSIX"), value)
+    }
+    var lines = [
+        "Analyze this poker spot. Explain why the players took the previous actions and compare the available choices at the current spot. Use the supplied frequencies to explain the strategy, including any mixed actions. Distinguish likely reasons from solver results.",
+        "Board " + step.board.map { deck[$0] }.joined(separator: " "),
+        "Pot \(node.pot), hero stack \(node.stacks[0]), villain stack \(node.stacks[1])"
+    ]
+    if let hand { lines.append("Focus on " + hands[hand]) }
+    for (i, prior) in steps.prefix(index).enumerated() {
+        let choice = step.path[i]
+        if let actor = prior.node.player, let action = prior.node.actions?.first(where: { $0.choice == choice }) {
+            lines.append("Pot \(prior.node.pot), \(players[actor]) \(action.title)")
+        } else {
+            lines.append("Deal " + deck[choice])
+        }
+    }
+    if let actor = node.player, let actions = node.actions {
+        lines.append(players[actor] + " to act. Range frequencies")
+        for action in actions {
+            lines.append(action.title + " " + (action.frequency.map { number(100 * $0) + "%" } ?? "unknown"))
+        }
+    } else if let winner = node.winner {
+        lines.append(players[winner] + " wins by fold")
+    } else if let result = node.showdown {
+        lines.append("Showdown. Hero pot share " + (result.overall.map { number(100 * $0) + "%" } ?? "unknown"))
+    } else {
+        lines.append(step.board.count == 3 ? "Awaiting turn" : "Awaiting river")
+    }
+    lines.append("Each hand starts with its current range weight. For the acting player, the remaining values are action probabilities in the order above, as fractions.")
+    for player in players.indices {
+        lines.append(players[player])
+        for (i, row) in node.ranges[player].enumerated() where (row.first ?? 0) > 0 {
+            lines.append(hands[i] + " " + row.map(number).joined(separator: " "))
+        }
+    }
+    return lines.joined(separator: "\n")
+}
+
 struct SolveEstimate {
     private var samples: [(iteration: Int, best: Double, time: Double)] = []
     private var decay: Double?

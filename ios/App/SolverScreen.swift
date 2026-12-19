@@ -236,6 +236,9 @@ struct TreeScreen: View {
     let index: Int
     var practiceMove: ((Int) -> Void)?
     @State private var hand: Int?
+    @State private var copied = false
+    @State private var confirmingExport = false
+
     var step: Step { steps[index] }
     var node: Position { step.node }
     var player: Int { steps.prefix(index+1).compactMap(\.node.player).last ?? 0 }
@@ -320,7 +323,31 @@ struct TreeScreen: View {
     var body: some View {
         VStack(spacing: 9) {
             Divider()
-            timeline
+            HStack {
+                timeline
+                if practiceMove == nil {
+                    Button {
+                        confirmingExport = true
+                    } label: {
+                        Label("Export", systemImage: copied ? "checkmark" : "square.and.arrow.up")
+                    }
+                    .fixedSize()
+                    .alert("Export", isPresented: $confirmingExport) {
+                        Button("Cancel", role: .cancel) {}
+                        Button("Copy Data") {
+                            UIPasteboard.general.string = spotReport(steps: steps, index: index, hand: hand)
+                            copied = true
+                        }
+                    } message: {
+                        Text("Copying Data will include this current spot + hand history and a prompt for analysis in your LLM of choice to explain a spot")
+                    }
+                    .task(id: copied) {
+                        guard copied else { return }
+                        try? await Task.sleep(for: .seconds(1.5))
+                        copied = false
+                    }
+                }
+            }
             HStack {
                 HStack(spacing: 3) {
                     ForEach(step.board, id: \.self) { id in cardText(id) }
