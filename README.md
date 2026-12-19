@@ -1,6 +1,6 @@
 # TurboFire
 
-TurboFire is a game theory optimal (GTO) poker solver for macOS and iOS. You can review hands you’ve played and compare your decisions with the solver’s recommended strategy. You can also import and export custom ranges, choose bet and raise sizes, and set the starting pot and stack sizes.
+TurboFire is a game theory optimal (GTO) poker solver for macOS and iOS. You can review hands you’ve played and compare your decisions with the solver’s recommended strategy. You can also import and export custom ranges, choose bet and raise sizes, and set the starting pot and stack sizes. Exporting of a current spot is supported to paste into your LLM of choice for an explanation of the solver's actions.
 
 [Download the latest release](https://github.com/nickingravallo/TurboFire/releases/latest).
 
