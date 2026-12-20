@@ -4,7 +4,9 @@ TurboFire is a game theory optimal (GTO) poker solver for macOS and iOS which al
 
 [Download the latest release](https://github.com/nickingravallo/TurboFire/releases/latest).
 
-[Blog post explaining how TurboFire works and training a transformer model on its output](https://nickingravallo.github.io/TurboFire/index.html).
+<p align="center">
+  <img src="screenshot.png" alt="TurboFire screenshot" width="359">
+</p>
 
 ## Installation
 
@@ -26,6 +28,8 @@ In preliminary tests, splitting the game tree across a pool of CPU threads was f
 TurboFire can keep solving briefly after you switch apps. On supported devices, you can follow progress in the Dynamic Island. When iOS ends the app’s background processing time, TurboFire pauses the solve and resumes it when you return.
 
 ## References
+
+[Blog post explaining how TurboFire works and training a transformer model on its output](https://nickingravallo.github.io/TurboFire/index.html).
 
 [Regret Minimization in Games with Incomplete Information (2007)](https://papers.nips.cc/paper_files/paper/2007/hash/08d98638c6fcd194a4b1e6992063e944-Abstract.html)
 
