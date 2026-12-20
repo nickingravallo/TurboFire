@@ -1,11 +1,17 @@
 # TurboFire
 
-TurboFire is a game theory optimal (GTO) poker solver for macOS and iOS which allows for studying optimal strategy for real hands played in game. You can walk through the game tree and view the spots using your own custom ranges. Exporting of a current spot is supported to paste into your LLM of choice for an explanation of the solver's actions.
+TurboFire is a game theory optimal (GTO) poker solver which allows for studying optimal strategy for real hands played in game. It supports macOS and iOS for desktop and on-the-go studying. Exporting of current nodes is supported to paste straight into your LLM of choice for hand analysis and an explanation of the solver's output. 
 
 [Download the latest release](https://github.com/nickingravallo/TurboFire/releases/latest).
 
 <p align="center">
-  <img src="screenshot.png" alt="TurboFire screenshot" width="359">
+  <img src="content/screenshot.png" alt="TurboFire screenshot" width="359">
+</p>
+
+Once you've visited a node in game that you would like to study, exporting the spot allows you to copy the history of the hand and the current spot to paste into your LLM of choice for analysis of the spot. The example prompt from the hand in the screenshot is available [here](content/llm-prompt.txt).
+
+<p align="center">
+  <img src="content/llm.png" alt="LLM hand analysis" width="359">
 </p>
 
 ## Installation
