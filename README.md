@@ -6,6 +6,11 @@ TurboFire is a game theory optimal (GTO) poker solver for macOS and iOS. You can
 
 [Blog post explaining how TurboFire works and training a transformer model on its output](https://nickingravallo.github.io/TurboFire/index.html).
 
+## Installation
+
+- **iOS** — Download the unsigned IPA and sideload it with AltStore Classic.
+- **macOS** — Download the app ZIP, unzip it, and drag TurboFire to Applications.
+
 ## Requirements
 
 We recommend at least 16 GB of RAM for Macs and 12 GB for iOS devices. Devices with less RAM can run TurboFire with smaller ranges. We’ve tested it on an iPhone 14 Pro with 6 GB of RAM.
