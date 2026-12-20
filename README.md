@@ -8,7 +8,7 @@ TurboFire is a game theory optimal (GTO) poker solver for macOS and iOS. You can
 
 ## Installation
 
-- **iOS** — Download the unsigned IPA and sideload it with AltStore Classic.
+- **iOS** — Download the unsigned IPA and sideload it within Xcode. There are third party alternatives, but they're not officially supported by Apple.
 - **macOS** — Download the app ZIP, unzip it, and drag TurboFire to Applications.
 
 ## Requirements
