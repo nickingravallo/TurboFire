@@ -1,4 +1,4 @@
-# TurboFire
+# TurboFire (hand-written README)
 
 TurboFire is a game theory optimal (GTO) poker solver which allows for studying optimal strategy for real hands played in game. It supports macOS and iOS for desktop and on-the-go studying. Exporting of current nodes is supported to paste straight into your LLM of choice for hand analysis and an explanation of the solver's output. 
 
