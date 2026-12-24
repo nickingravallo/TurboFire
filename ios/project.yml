@@ -13,7 +13,7 @@ targetTemplates:
     sources:
       - App
       - Shared
-      - path: starter.lzfse
+      - path: tutorial.json
         buildPhase: resources
       - path: ../solver/LICENSE-OMPEval.txt
         buildPhase: resources

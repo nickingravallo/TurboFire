@@ -192,22 +192,54 @@ std::uint32_t Solver::restore_checkpoint(GameState state, const void* bytes, std
     if (!bytes || size < sizeof(completed) || root_layout)
         throw std::invalid_argument("Invalid starter solve");
     std::memcpy(&completed, bytes, sizeof(completed));
-    train(state, std::nullopt, 0);
-    run_pass(state, P1, ranges, std::nullopt, Traversal::BestResponse);
-    if (spill || size - sizeof(completed) != strategy_bytes || completed >= 10000)
-        throw std::invalid_argument("Incompatible starter solve");
-    auto cursor = static_cast<const char*>(bytes) + sizeof(completed);
-    auto restore = [&](auto& visit, Node& node) -> void {
-        if (!node.data.empty()) {
-            const auto length = node.data.size() * sizeof(float);
-            std::memcpy(node.data.data(), cursor, length);
-            cursor += length;
+    if (!completed || completed >= 10000)
+        throw std::invalid_argument("Invalid starter iteration");
+    const auto begin = static_cast<const char*>(bytes);
+    auto cursor = begin + sizeof(completed);
+    const auto end = begin + size;
+    Node restored;
+    std::size_t nodes = 0;
+    auto restore = [&](auto& visit, Node& node, GameState current, std::optional<Card> turn) -> void {
+        if (progress && progress->cancelled.load(std::memory_order_relaxed))
+            throw std::runtime_error("Solve cancelled.");
+        if (is_chance(current)) {
+            const auto& deals = groups.at(turn ? static_cast<int>(*turn) : -1);
+            node.children.resize(deals.size());
+            for (std::size_t i = 0; i < deals.size(); ++i) {
+                auto next = current;
+                next.board |= Hands::card_bit(deals[i].card);
+                visit(visit, node.children[i], next, turn.value_or(deals[i].card));
+            }
+            return;
         }
-        for (auto& child : node.children) visit(visit, child);
+        const auto actions = get_legal_actions(current);
+        if (actions.empty()) return;
+        const auto& hands = hands_on_board(current.board);
+        const auto slots = hands.in_range[current.active].size();
+        const auto count = actions.size() * (slots + (range_only ? slots : hands.combos.size()));
+        const auto length = count * sizeof(float);
+        if (length > static_cast<std::size_t>(end - cursor))
+            throw std::invalid_argument("Truncated starter solve");
+        node.data.resize(count);
+        if (length) std::memcpy(node.data.data(), cursor, length);
+        cursor += length;
+        ++nodes;
+        node.children.resize(actions.size());
+        for (std::size_t i = 0; i < actions.size(); ++i)
+            visit(visit, node.children[i], next_state(current, actions[i]), turn);
     };
-    restore(restore, root);
+    restore(restore, restored, state, std::nullopt);
+    if (cursor != end)
+        throw std::invalid_argument("Incompatible starter solve");
+    root = std::move(restored);
+    root_layout = betting_root_key(state, std::nullopt);
+    action_nodes = nodes;
+    strategy_bytes = size - sizeof(completed);
     iteration = completed;
-    if (progress) progress->completed = completed * progress->per_iteration.load();
+    if (progress) {
+        progress->per_iteration = 2 * count_turn_jobs(state);
+        progress->completed = completed * progress->per_iteration.load();
+    }
     return completed;
 }
 
@@ -654,10 +686,21 @@ void Solver::write_view(std::ostream& out, GameState state, const std::vector<in
     std::vector<double> totals(actions.size());
     auto strategy = actions.empty() ? std::vector<float>{}
         : average_strategy(*node, hands, state.active, actions.size());
+    out << ",\"suited\":{";
+    bool wrote_suit = false;
     for (std::size_t j = 0; j < hands.combos.size(); ++j) {
         int combo = hands.combos[j];
         int index = hand_index(combo);
         int row = index / 13, column = index % 13;
+        if (row < column && !actions.empty() && reach[state.active][combo] > 0) {
+            auto physical = std::find(suits.begin(), suits.end(), cards[combo][0] / 13) - suits.begin();
+            if (wrote_suit) out << ',';
+            wrote_suit = true;
+            out << '"' << index << '-' << physical << "\":[" << reach[state.active][combo];
+            for (std::size_t a = 0; a < actions.size(); ++a)
+                out << ',' << strategy[a * hands.combos.size() + j];
+            out << ']';
+        }
         double capacity = row == column ? 6 : row < column ? 4 : 12;
         for (int player : {P1, P2})
             weights[player][index] += reach[player][combo] / capacity;
@@ -668,6 +711,7 @@ void Solver::write_view(std::ostream& out, GameState state, const std::vector<in
         }
     }
 
+    out << '}';
     if (!actions.empty()) {
         double total = 0;
         for (auto mass : totals) total += mass;

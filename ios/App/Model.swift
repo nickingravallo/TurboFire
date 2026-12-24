@@ -26,6 +26,30 @@ struct Problem: LocalizedError, Identifiable {
 
 typealias Weights = [String: Double]
 
+let suitedCombos = Dictionary(uniqueKeysWithValues: hands.filter { $0.hasSuffix("s") }.map { hand in
+    (hand, "shdc".map { suit in String([hand.first!, suit, hand.dropFirst().first!, suit]) })
+})
+private let rangeKeys = Set(hands + suitedCombos.values.flatMap { $0 })
+
+extension Dictionary where Key == String, Value == Double {
+    func frequency(_ hand: String) -> Double {
+        let base = self[hand] ?? 0
+        guard let combos = suitedCombos[hand] else { return base }
+        return combos.reduce(0.0) { $0 + (self[$1] ?? base) } / 4
+    }
+
+    mutating func setFrequency(_ value: Double, for hand: String, combo: String? = nil) {
+        let keys = suitedCombos[hand] ?? []
+        if let combo {
+            self[combo] = value
+            let base = self[hand] ?? 0
+            guard keys.allSatisfy({ (self[$0] ?? base) == value }) else { return }
+        }
+        for key in keys { removeValue(forKey: key) }
+        self[hand] = value == 0 ? nil : value
+    }
+}
+
 func parseCSV(_ data: Data) throws -> Weights {
     let lines = String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline)
     guard lines.first?.lowercased().replacingOccurrences(of: " ", with: "") == "hand,weight" else {
@@ -34,12 +58,20 @@ func parseCSV(_ data: Data) throws -> Weights {
     var result = Weights()
     for line in lines.dropFirst() {
         let row = line.components(separatedBy: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-        guard row.count == 2, hands.contains(row[0]), result[row[0]] == nil,
+        guard row.count == 2, rangeKeys.contains(row[0]), result[row[0]] == nil,
               let value = Double(row[1]), (0...1).contains(value) else { throw Problem("Invalid hand or weight.") }
         result[row[0]] = value
     }
-    guard result.values.contains(where: { $0 > 0 }) else { throw Problem("The file contains no positive weights.") }
-    return result.filter { $0.value > 0 }
+    guard hands.contains(where: { result.frequency($0) > 0 }) else { throw Problem("The file contains no positive weights.") }
+    var normalized = result.filter { $0.value > 0 && $0.key.count != 4 }
+    for (hand, combos) in suitedCombos {
+        for combo in combos {
+            if let value = result[combo], value != (result[hand] ?? 0) {
+                normalized.setFrequency(value, for: hand, combo: combo)
+            }
+        }
+    }
+    return normalized
 }
 
 private let fullRanges = ["bb_3bet", "sb_call_3bet"].map { name -> Weights in
@@ -55,15 +87,30 @@ enum RangeTier: Int, Codable {
     case full = 12
 
     init(memory: UInt64) {
-        switch memory >> 30 {
-        case 11...: self = .full
-        case 7...: self = .large
-        case 5...: self = .medium
+        switch memory {
+        case (11 << 30)...: self = .full
+        case 8_000_000_000...: self = .large
+        case (5 << 30)...: self = .medium
         default: self = .small
         }
     }
 
-    static let device = RangeTier(memory: ProcessInfo.processInfo.physicalMemory)
+    static let device: RangeTier = {
+        #if targetEnvironment(simulator)
+        let environment = ProcessInfo.processInfo.environment
+        switch environment["SIMULATOR_MODEL_IDENTIFIER"] {
+        case "iPhone12,1", "iPhone12,3", "iPhone12,5", "iPhone12,8", "iPhone13,1", "iPhone13,2",
+             "iPhone14,4", "iPhone14,5", "iPhone14,6": return .small
+        case "iPhone13,3", "iPhone13,4", "iPhone14,2", "iPhone14,3", "iPhone14,7", "iPhone14,8",
+             "iPhone15,2", "iPhone15,3", "iPhone15,4", "iPhone15,5": return .medium
+        case "iPhone16,1", "iPhone16,2", "iPhone17,1", "iPhone17,2", "iPhone17,3", "iPhone17,4",
+             "iPhone17,5", "iPhone18,3", "iPhone18,5": return .large
+        case "iPhone18,1", "iPhone18,2", "iPhone18,4", "iPhone19,2", "iPhone19,3", "iPhone19,4": return .full
+        default: break
+        }
+        #endif
+        return RangeTier(memory: ProcessInfo.processInfo.physicalMemory)
+    }()
 
     var ranges: [Weights] {
         if self == .full { return fullRanges }
@@ -90,10 +137,10 @@ struct RangePreset: Sendable {
 
     init(_ weights: Weights) {
         self.weights = weights
-        preview = hands.map { weights[$0] ?? 0 }
+        preview = hands.map { weights.frequency($0) }
     }
 
-    static let defaults = RangeTier.device.ranges.map(RangePreset.init)
+    static let defaults = Setup.deviceRanges.map(RangePreset.init)
 }
 
 struct PotSettings: Codable, Equatable {
@@ -111,7 +158,7 @@ struct PotSettings: Codable, Equatable {
 
 struct Setup: Codable, Equatable {
     var rangeTier: RangeTier? = .device
-    private var defaultsVersion: Int? = 3
+    private var defaultsVersion: Int? = 5
 
     mutating func adaptDefaults(to tier: RangeTier) {
         if (defaultsVersion ?? 0) < 3 {
@@ -122,23 +169,31 @@ struct Setup: Codable, Equatable {
                 bets = Self.starterBets
                 raise = Self.starterRaise
             }
-            defaultsVersion = 3
         }
-        guard rangeTier != tier else { return }
+        let version = defaultsVersion ?? 0
+        guard version < 5 || rangeTier != tier else { return }
         let previous = (rangeTier ?? .full).ranges
-        let next = tier.ranges
-        for (index, player) in players.enumerated() where ranges[player] == previous[index] {
-            ranges[player] = next[index]
+        let next = Self.defaultRanges(for: tier)
+        let usedStarter = version < 4 || (version == 4 && rangeTier == .medium)
+        for (index, player) in players.enumerated() {
+            if ranges[player] == previous[index] || (usedStarter && ranges[player] == Self.starterRanges[player]) {
+                ranges[player] = next[index]
+            }
         }
+        defaultsVersion = 5
         rangeTier = tier
     }
 
-    var ranges = starterRanges
-    static func randomBoard() -> [String] {
-        Array(deck.shuffled().prefix(5))
+    private static func defaultRanges(for tier: RangeTier) -> [Weights] {
+        let presets = tier.ranges
+        guard presets.allSatisfy({ !$0.isEmpty }) else { return players.map { starterRanges[$0]! } }
+        return presets
     }
 
-    var board = Setup.randomBoard()
+    static let deviceRanges = defaultRanges(for: .device)
+    var ranges = Dictionary(uniqueKeysWithValues: zip(players, Setup.deviceRanges))
+    var board = Array(repeating: "", count: 5)
+
     var boardComplete: Bool {
         board.count == 5 && board.allSatisfy(deck.contains) && Set(board).count == 5
     }
@@ -162,17 +217,30 @@ struct Setup: Codable, Equatable {
         Dictionary(uniqueKeysWithValues: list.split(separator: " ").map { (String($0), 1.0) })
     }
 
-    static func starter() -> Setup {
+    static var tutorial: Setup {
         var setup = Setup()
-        setup.board = starterFlop.shuffled() + deck.filter { !starterFlop.contains($0) }.shuffled().prefix(2)
+        setup.board = ["Qs", "8s", "3h", "5d", "2c"]
+        setup.ranges = starterRanges
+        setup.bets = Dictionary(uniqueKeysWithValues: players.map { ($0, ["50", "", ""]) })
         return setup
+    }
+
+    mutating func restoreBoard() {
+        guard board.count == 5 else {
+            board = Array(repeating: "", count: 5)
+            return
+        }
+        var used = Set<String>()
+        for i in board.indices where !deck.contains(board[i]) || !used.insert(board[i]).inserted {
+            board[i] = ""
+        }
     }
 
     func request() throws -> [String: Any] {
         guard boardComplete else { throw Problem("Enter all five board cards.") }
         var sizes = [String: [Double]]()
         for player in players {
-            guard ranges[player]?.isEmpty == false else { throw Problem("Set a \(player) range before solving.", in: .ranges) }
+            guard hands.contains(where: { (ranges[player]?.frequency($0) ?? 0) > 0 }) else { throw Problem("Set a \(player) range before solving.", in: .ranges) }
             sizes[player] = try (bets[player] ?? []).filter { !$0.isEmpty }.map {
                 guard let value = Double($0), value.isFinite, value > 0 else { throw Problem("Bet sizes must be positive.", in: .actions) }
                 return value / 100
@@ -189,9 +257,7 @@ struct Setup: Codable, Equatable {
         }
         let setup: [String:Any] = ["ranges": ranges, "bets": sizes, "raise": multiplier as Any? ?? NSNull(),
                                    "startingPot": startingPot, "heroStack": heroStack, "villainStack": villainStack]
-        let starter = Set(board.prefix(3)) == Set(Self.starterFlop) && ranges == Self.starterRanges
-            && bets == Self.starterBets && multiplier == Double(Self.starterRaise) && goal == 2 && pot == PotSettings()
-        return ["board": board.prefix(3).joined(), "setup": setup, "starter": starter]
+        return ["board": board.prefix(3).joined(), "setup": setup]
     }
 }
 
@@ -202,6 +268,11 @@ struct Move: Decodable, Identifiable {
     let frequency: Double?
     var id: Int { choice }
     var title: String { chips == 0 ? label : "\(label) \(chips)" }
+
+    func fraction(in data: [Double]) -> Double? {
+        guard choice >= 0, choice < data.count - 1 else { return nil }
+        return data[choice + 1]
+    }
 }
 
 struct Showdown: Decodable {
@@ -217,14 +288,48 @@ struct Position: Decodable {
     let player: Int?
     let cards: [Int]?
     let actions: [Move]?
+    let suited: [String: [Double]]?
     let ranges: [[[Double]]]
+
+    func suitRow(_ hand: Int, _ suit: Int) -> [Double]? {
+        suited?["\(hand)-\(suit)"]
+    }
     let showdown: Showdown?
 }
 
-struct Step {
+struct Step: Decodable {
     let path: [Int]
     let board: [Int]
     let node: Position
+}
+
+struct TreeRange {
+    let visible: Set<Int>
+    let shared: Set<Int>
+    let showdown: Showdown?
+
+    init(steps: [Step], index: Int, player: Int, cutoff: Double) {
+        let step = steps[index]
+        var ranges = step.node.ranges.map { rows in
+            Set(rows.indices.filter { (rows[$0].first ?? 0) > 0 })
+        }
+        if cutoff > 0 {
+            for (prior, choice) in zip(steps.prefix(index), step.path) {
+                guard let actor = prior.node.player,
+                      let move = prior.node.actions?.first(where: { $0.choice == choice }) else { continue }
+                let rows = prior.node.ranges[actor]
+                ranges[actor] = ranges[actor].filter { (move.fraction(in: rows[$0]) ?? 0) >= cutoff }
+            }
+        }
+        showdown = step.node.showdown
+        if let showdown {
+            shared = ranges[0].intersection(ranges[1])
+            visible = ranges[0].union(ranges[1]).filter { showdown.hands[$0] != nil }
+        } else {
+            shared = []
+            visible = ranges[player]
+        }
+    }
 }
 
 func spotReport(steps: [Step], index: Int, hand: Int?) -> String {
@@ -264,6 +369,13 @@ func spotReport(steps: [Step], index: Int, hand: Int?) -> String {
         lines.append(players[player])
         for (i, row) in node.ranges[player].enumerated() where (row.first ?? 0) > 0 {
             lines.append(hands[i] + " " + row.map(number).joined(separator: " "))
+            if player == node.player, let combos = suitedCombos[hands[i]] {
+                for suit in combos.indices {
+                    if let values = node.suitRow(i, suit) {
+                        lines.append(combos[suit] + " " + values.map(number).joined(separator: " "))
+                    }
+                }
+            }
         }
     }
     return lines.joined(separator: "\n")
@@ -276,20 +388,6 @@ struct SolveEstimate {
     private var resumedAt: Double?
     private var pausedFor = 0.0
     private var deadline: Double?
-    private var starterStart: Double?
-    private(set) var projectedIterations = 10000.0
-
-    mutating func resumeStarter(after completed: Int) {
-        projectedIterations = Double(completed + 1)
-        starterStart = activeTime(ProcessInfo.processInfo.systemUptime)
-    }
-
-    mutating func beginStarterCheck(at now: Double = ProcessInfo.processInfo.systemUptime) {
-        guard let starterStart else { return }
-        let time = activeTime(now)
-        deadline = time + (time - starterStart)
-        self.starterStart = nil
-    }
 
     private func activeTime(_ now: Double) -> Double {
         (pausedAt ?? now) - pausedFor
@@ -309,7 +407,6 @@ struct SolveEstimate {
     mutating func record(iteration: Int, exploit: Double, target: Double, interval: Int,
                          at now: Double = ProcessInfo.processInfo.systemUptime) {
         guard exploit.isFinite, iteration > (samples.last?.iteration ?? 0) else { return }
-        starterStart = nil
         let time = activeTime(now)
         let best = min(samples.last?.best ?? exploit, exploit)
         samples.append((iteration, best, time))
@@ -328,17 +425,13 @@ struct SolveEstimate {
         let step = Double(interval)
         let nextCheck = (floor(n / step) + 1) * step
         let lastCheck = min(10000, max(nextCheck, ceil(finish / step) * step))
-        projectedIterations = lastCheck
         deadline = time + (lastCheck - n) * rate
     }
 
-    func remaining(completed: Double, at now: Double = ProcessInfo.processInfo.systemUptime) -> Double? {
+    func remaining(at now: Double = ProcessInfo.processInfo.systemUptime) -> Double? {
         let time = activeTime(now)
-        if let deadline { return deadline > time ? deadline - time : nil }
-        guard let starterStart else { return nil }
-        let fraction = completed - (projectedIterations - 1)
-        guard fraction > 0.05, fraction < 1 else { return nil }
-        return (time - starterStart) * (2 - fraction) / fraction
+        guard let deadline, deadline > time else { return nil }
+        return deadline - time
     }
 
     func label(at now: Double = ProcessInfo.processInfo.systemUptime) -> String {
@@ -396,7 +489,7 @@ struct SolveEstimate {
     var statusLabel: String { finishing ? "Finishing" : estimate.label() }
 
     var solveDeadline: Date? {
-        guard !paused, !finishing, let remaining = estimate.remaining(completed: engine.completedIterations()) else { return nil }
+        guard !paused, !finishing, let remaining = estimate.remaining() else { return nil }
         return Date().addingTimeInterval(remaining)
     }
 
@@ -468,14 +561,11 @@ struct SolveEstimate {
         let data = UserDefaults.standard.data(forKey: "setup")
         presets = await preload.value
         if let data, var saved = try? JSONDecoder().decode(Setup.self, from: data),
-           saved.board.count == 5, players.allSatisfy({ saved.bets[$0]?.count == 3 && saved.ranges[$0] != nil }) {
+           players.allSatisfy({ saved.bets[$0]?.count == 3 && saved.ranges[$0] != nil }) {
             saved.adaptDefaults(to: .device)
-            var available = deck.filter { !saved.board.contains($0) }.shuffled()
-            for i in saved.board.indices where saved.board[i].isEmpty {
-                saved.board[i] = available.removeLast()
-            }
+            saved.restoreBoard()
             setup = saved
-        } else { setup = Setup.starter() }
+        } else { setup = Setup() }
         ready = true
     }
 
@@ -491,6 +581,7 @@ struct SolveEstimate {
         task?.cancel()
         endBackgroundSolve()
         task = nil
+        loading = false
         running = false
         paused = false
         finishing = false
@@ -514,32 +605,9 @@ struct SolveEstimate {
         task = Task {
             do {
                 try Task.checkCancellation()
-                let completed = try await engine.run(request) as? NSNumber
+                _ = try await engine.run(request)
                 try Task.checkCancellation()
-                var iteration = completed?.intValue ?? 0
-                if iteration > 0 { estimate.resumeStarter(after: iteration) }
-                let limit = (iteration / 10000 + 1) * 10000
-                let firstCheck = iteration + 1
-                let check = 3
-                let target = Double(setup.target) ?? 0
-                while iteration < limit {
-                    while paused && !finishing { try await Task.sleep(for: .milliseconds(100)) }
-                    try Task.checkCancellation()
-                    if !finishing || iteration == 0 {
-                        _ = try await engine.run(["step":true])
-                        try Task.checkCancellation()
-                        iteration += 1
-                    }
-                    if !finishing && iteration != firstCheck && iteration % check != 0 && iteration < limit { continue }
-                    if iteration == firstCheck { estimate.beginStarterCheck() }
-                    let value = try await engine.run(["check":true]) as? NSNumber
-                    try Task.checkCancellation()
-                    let exploit = value?.doubleValue ?? .infinity
-                    if exploit <= target || finishing || iteration == limit {
-                        break
-                    }
-                    estimate.record(iteration: iteration, exploit: exploit, target: target, interval: check)
-                }
+                try await runIterations()
                 finishing = true
                 background?.refresh()
                 let root = try await position([])
@@ -560,6 +628,30 @@ struct SolveEstimate {
             running = false
             paused = false
             finishing = false
+        }
+    }
+
+    private func runIterations() async throws {
+        var iteration = 0
+        let limit = 10000
+        let check = 3
+        let target = Double(setup.target) ?? 0
+        while iteration < limit {
+            while paused && !finishing { try await Task.sleep(for: .milliseconds(100)) }
+            try Task.checkCancellation()
+            if !finishing || iteration == 0 {
+                _ = try await engine.run(["step":true])
+                try Task.checkCancellation()
+                iteration += 1
+            }
+            if !finishing && iteration != 1 && iteration % check != 0 && iteration < limit { continue }
+            let value = try await engine.run(["check":true]) as? NSNumber
+            try Task.checkCancellation()
+            let exploit = value?.doubleValue ?? .infinity
+            if exploit <= target || finishing || iteration == limit {
+                break
+            }
+            estimate.record(iteration: iteration, exploit: exploit, target: target, interval: check)
         }
     }
 

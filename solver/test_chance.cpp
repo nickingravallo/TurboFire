@@ -91,6 +91,14 @@ static void check_betting_config() {
         state.board |= Hands::card_bit(card);
     check({10, 40, 80});
     solver.train(state, 10, 1);
+    std::ostringstream suited_view;
+    solver.write_view(suited_view, state, {});
+    const auto json = suited_view.str();
+    if (json.find("\"2-0\":[") != std::string::npos ||
+        json.find("\"2-1\":[1,") == std::string::npos ||
+        json.find("\"3-2\":[") != std::string::npos ||
+        json.find("\"3-3\":[1,") == std::string::npos)
+        throw std::runtime_error("Suited action rows must respect board blockers");
     if (solver.action_nodes != 8)
         throw std::runtime_error("Expected three bet branches after either check opportunity");
     state.p1stack = 5;
@@ -98,6 +106,112 @@ static void check_betting_config() {
     solver.train(state, 10, 1);
     if (solver.action_nodes != 4)
         throw std::runtime_error("Changed effective stack must rebuild the betting tree");
+}
+
+static std::vector<double> suited_row(const std::string& view, int hand, int suit) {
+    const auto key = "\"" + std::to_string(hand) + "-" + std::to_string(suit) + "\":[";
+    auto offset = view.find(key);
+    if (offset == std::string::npos) return {};
+    offset += key.size();
+    std::istringstream values(view.substr(offset, view.find(']', offset) - offset));
+    std::vector<double> result;
+    for (std::string field; std::getline(values, field, ','); )
+        result.push_back(std::stod(field));
+    return result;
+}
+
+static void check_checkpoint_view() {
+    const std::array<turbofire::Card, 3> flop{0, 5, 9};
+    GameState state{};
+    state.street = RIVER;
+    state.prev_act = RAISE;
+    state.pot = 80;
+    state.p1stack = state.p2commit = state.last_raise = 40;
+    for (int card : {0, 5, 9, 23, 27})
+        state.board |= Hands::card_bit(card);
+    const auto hero = Hands::parse_range_to_combos(Hands::parse_range({{"AKs", 1}}));
+    const auto villain = Hands::parse_range_to_combos(Hands::parse_range({{"QQ", 1}}));
+    Solver solver(flop, hero, villain, true, {}, 1, true);
+    const std::uint32_t iterations = 44;
+    const float data[] = {0,0,0,0,0,0,0,0, 4,3,2,1, 0,1,2,3};
+    std::string bytes(reinterpret_cast<const char*>(&iterations), sizeof(iterations));
+    bytes.append(reinterpret_cast<const char*>(data), sizeof(data));
+    try {
+        solver.restore_checkpoint(state, bytes.data(), bytes.size() - 1);
+        throw std::runtime_error("Accepted a truncated checkpoint");
+    } catch (const std::invalid_argument&) {}
+    if (solver.restore_checkpoint(state, bytes.data(), bytes.size()) != iterations)
+        throw std::runtime_error("Incorrect checkpoint iteration");
+    std::ostringstream view;
+    solver.write_view(view, state, {});
+    for (int suit = 0; suit < 4; ++suit) {
+        const auto row = suited_row(view.str(), 1, suit);
+        if (row.size() != 3 || row[1] != 1 - suit * 0.25 || row[2] != suit * 0.25)
+            throw std::runtime_error("Checkpoint must expose the saved strategy before training");
+    }
+}
+
+static void check_suited_strategy() {
+    const std::array<turbofire::Card, 3> flop{0, 5, 9};
+    auto ak = Hands::parse_range_to_combos(Hands::parse_range({{"AKs", 1}}));
+    ak.back() = 0.25f;
+    const auto queens = Hands::parse_range_to_combos(Hands::parse_range({{"QQ", 1}}));
+    GameState state{};
+    state.street = RIVER;
+    state.prev_act = RAISE;
+    state.pot = 80;
+    state.last_raise = 40;
+    for (int card : {0, 5, 9, 23, 27})
+        state.board |= Hands::card_bit(card);
+    for (int player : {P1, P2}) {
+        state.active = player;
+        state.p1stack = state.p2commit = player == P1 ? 40 : 0;
+        state.p2stack = state.p1commit = player == P2 ? 40 : 0;
+        Solver solver(flop, player == P1 ? ak : queens, player == P2 ? ak : queens, true, {}, 1, true);
+        solver.train(state, 23, 20);
+        std::ostringstream view;
+        solver.write_view(view, state, {});
+        for (int suit = 0; suit < 4; ++suit) {
+            const auto row = suited_row(view.str(), 1, suit);
+            if (row.size() != 3 || row[0] != (suit == 3 ? 0.25 : 1.0) ||
+                std::abs(row[1] + row[2] - 1) > 1e-5 || row[suit == 0 ? 1 : 2] < 0.999)
+                throw std::runtime_error("AKs must call with the nut flush and fold ace high against a set");
+        }
+    }
+}
+
+static void check_suited_deals() {
+    const std::array<turbofire::Card, 3> flop{0, 5, 9};
+    GameState state{};
+    state.prev_act = NONE;
+    state.pot = 40;
+    state.p1stack = state.p2stack = 40;
+    for (auto card : flop) state.board |= Hands::card_bit(card);
+    auto hero = Hands::parse_range_to_combos(Hands::parse_range({{"AKs", 1}}));
+    const auto villain = Hands::parse_range_to_combos(Hands::parse_range({{"QQ", 1}}));
+    BettingConfig config{};
+    config[FLOP].raise_cap = config[TURN].raise_cap = 0;
+    config[RIVER].raise_cap = 1;
+    for (float clubs : {1.0f, 0.25f}) {
+        hero.back() = clubs;
+        Solver shared(flop, hero, villain, true, config, 1, true);
+        Solver full(flop, hero, villain, false, config, 1, true);
+        shared.train(state, std::nullopt, 3);
+        full.train(state, std::nullopt, 3);
+        for (int ace : {25, 51}) {
+            const std::vector<int> path{0, 0, ace, 0, 0, 37};
+            std::ostringstream mapped, physical;
+            shared.write_view(mapped, state, path);
+            full.write_view(physical, state, path);
+            for (int suit = 0; suit < 4; ++suit) {
+                auto row = suited_row(mapped.str(), 1, suit);
+                if (row != suited_row(physical.str(), 1, suit) ||
+                    row.empty() != (suit == ace / 13 || suit == 2) ||
+                    (!row.empty() && row[0] != (suit == 3 ? clubs : 1.0f)))
+                    throw std::runtime_error("Suited strategy must follow physical turn and river suits");
+            }
+        }
+    }
 }
 
 static void check_discounted_cfr() {
@@ -206,6 +320,9 @@ static void check_parallel_traversal(const std::array<turbofire::Card, 3>& flop,
 
 int main() {
     check_betting_config();
+    check_checkpoint_view();
+    check_suited_strategy();
+    check_suited_deals();
     check_discounted_cfr();
     check_scenario_ranges();
     const std::array<turbofire::Card, 3> flop{0, 5, 9};

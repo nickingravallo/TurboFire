@@ -9,8 +9,22 @@
 static std::vector<float> combos(NSDictionary *range, uint64_t dead) {
     std::unordered_map<std::string, double> weights;
     for (NSString *hand in range)
-        weights[hand.UTF8String] = [range[hand] doubleValue];
-    return Hands::parse_range_to_combos(Hands::parse_range(weights), dead);
+        if (hand.length != 4) weights[hand.UTF8String] = [range[hand] doubleValue];
+    auto result = Hands::parse_range_to_combos(Hands::parse_range(weights), dead);
+    const std::string ranks = "23456789TJQKA", suits = "shdc";
+    for (NSString *hand in range) {
+        if (hand.length != 4) continue;
+        std::string key = hand.UTF8String;
+        auto high = ranks.find(key.at(0)), low = ranks.find(key.at(2)), suit = suits.find(key.at(1));
+        if (high >= 13 || low >= high || suit >= 4 || key.at(3) != key.at(1))
+            throw std::invalid_argument("Invalid suited combination");
+        const int first = static_cast<int>(suit * 13 + low);
+        const int second = static_cast<int>(suit * 13 + high);
+        if (dead & (Hands::card_bit(first) | Hands::card_bit(second))) continue;
+        int index = first * (103 - first) / 2 + second - first - 1;
+        result[index] = [range[hand] floatValue];
+    }
+    return result;
 }
 
 struct Session {
@@ -104,13 +118,6 @@ struct Session {
     return self;
 }
 
-- (double)completedIterations {
-    auto progress = std::atomic_load(&_progress);
-    if (!progress) return 0;
-    auto total = progress->per_iteration.load();
-    return total ? double(progress->completed.load()) / total : 0;
-}
-
 - (void)run:(NSDictionary<NSString *, id> *)body completionHandler:(void (^)(id, NSError *))reply {
     if (body[@"clear"] || body[@"setup"]) {
         auto next = body[@"setup"] ? std::make_shared<SolveProgress>() : nullptr;
@@ -125,20 +132,6 @@ struct Session {
             if (body[@"setup"]) {
                 self->_session = std::make_unique<Session>(body);
                 self->_session->solver->progress = progress;
-                if ([body[@"starter"] boolValue]) {
-                    NSURL *url = [NSBundle.mainBundle URLForResource:@"starter" withExtension:@"lzfse"];
-                    NSData *packed = url ? [NSData dataWithContentsOfURL:url] : nil;
-                    NSData *data = [packed decompressedDataUsingAlgorithm:NSDataCompressionAlgorithmLZFSE error:nil];
-                    if (data) {
-                        auto& session = *self->_session;
-                        try {
-                            value = @(session.solver->restore_checkpoint(session.state, data.bytes, data.length));
-                        } catch (const std::invalid_argument&) {
-                            self->_session = std::make_unique<Session>(body);
-                            self->_session->solver->progress = progress;
-                        }
-                    }
-                }
             } else if (!body[@"clear"]) {
                 if (!self->_session) throw std::runtime_error("Solver unavailable.");
                 value = self->_session->run(body);
